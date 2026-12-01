@@ -1,0 +1,3978 @@
+<script>
+/* ================================================================
+PPM AKSES
+CLIENT APPLICATION
+================================================================ */
+const APP = {
+token: '',
+username: '',
+currentPage: 'Dashboard',
+activeCustomer: null,
+selectedCategory: '',
+selectedPayment: '',
+menu: [],
+qrisUrl: '',
+cart: [],
+historyCache: [],
+customerCache: [],
+editingCustomer: null,
+trackingCustomer: null,
+
+editingTransaction: null,
+searchTimers: {},
+booted: false,
+bootstrap: {
+customerModal: null,
+editCustomerModal: null,
+editModal: null,
+krisnaImportModal: null
+},
+reportData: null,
+krisnaRawRows: null,
+krisnaFileName: '',
+krisnaPreview: null,
+krisnaManualMappings: {},
+krisnaMappingDirty: false
+};
+/* ================================================================
+PRINTER CONFIG
+================================================================ */
+const PRINTER_CONFIG = {
+healthUrl: 'http://localhost:9100/health',
+printUrl: 'http://localhost:9100/print',
+healthTimeout: 3000,
+printTimeout: 10000
+};
+/* ================================================================
+INITIALIZATION
+================================================================ */
+document.addEventListener('DOMContentLoaded', function () {
+console.log('PPM AKSES: DOM READY');
+// ============================================================
+// TAMPILKAN LOGIN SECARA DEFAULT
+// ============================================================
+var loginView = document.getElementById('loginView');
+var mainView = document.getElementById('mainView');
+if (loginView) {
+loginView.style.display = 'flex';
+}
+
+if (mainView) {
+mainView.style.display = 'none';
+}
+// ============================================================
+// INIT MODAL
+// ============================================================
+try {
+var customerModalEl =
+document.getElementById('customerModal');
+if (
+customerModalEl &&
+typeof bootstrap !== 'undefined' &&
+bootstrap.Modal
+) {
+APP.bootstrap.customerModal =
+new bootstrap.Modal(customerModalEl);
+}
+} catch (e) {
+console.error('Customer modal:', e);
+}
+try {
+var editCustomerModalEl = document.getElementById('editCustomerModal');
+if (editCustomerModalEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+  APP.bootstrap.editCustomerModal = new bootstrap.Modal(editCustomerModalEl);
+}
+} catch (e) { console.error('Edit customer modal:', e); }
+try {
+var editModalEl =
+document.getElementById('editModal') ||
+document.getElementById('editTransactionModal');
+if (
+editModalEl &&
+typeof bootstrap !== 'undefined' &&
+bootstrap.Modal
+) {
+APP.bootstrap.editModal =
+new bootstrap.Modal(editModalEl);
+}
+} catch (e) {
+console.error('Edit modal:', e);
+}
+// ============================================================
+// EVENTS
+// ============================================================
+try {
+bindEvents();
+console.log('PPM AKSES: bindEvents OK');
+} catch (e) {
+
+console.error('PPM AKSES: bindEvents ERROR:', e);
+}
+// ============================================================
+// REPORT DATE
+// ============================================================
+try {
+setDefaultReportDates();
+} catch (e) {
+console.error('Report date error:', e);
+}
+// ============================================================
+// SESSION
+// ============================================================
+try {
+checkSession();
+} catch (e) {
+console.error('Session error:', e);
+if (loginView) {
+loginView.style.display = 'flex';
+}
+if (mainView) {
+mainView.style.display = 'none';
+}
+}
+});
+/* ================================================================
+EVENTS
+================================================================ */
+function bindEvents() {
+/* LOGIN */
+document
+.getElementById('loginForm')
+.addEventListener('submit', function(event) {
+event.preventDefault();
+handleLogin();
+});
+
+/* LOGOUT */
+document
+.getElementById('logoutButton')
+.addEventListener(
+'click',
+handleLogout
+);
+/* NAV */
+document
+.querySelectorAll('.nav-btn, .desktop-nav-btn')
+.forEach(function(button) {
+button.addEventListener(
+'click',
+function() {
+navigateTo(
+this.dataset.page
+);
+}
+);
+});
+/* DASHBOARD SEARCH */
+document
+.getElementById('dashboardCustomerSearch')
+.addEventListener(
+'input',
+function() {
+debounce(
+'dashboard',
+function() {
+searchDashboardCustomer(
+document
+.getElementById(
+'dashboardCustomerSearch'
+)
+.value
+);
+
+},
+350
+);
+}
+);
+/* KASIR CUSTOMER SEARCH */
+document
+.getElementById('kasirCustomerSearch')
+.addEventListener(
+'input',
+function() {
+debounce(
+'kasir',
+function() {
+searchKasirCustomer(
+document
+.getElementById(
+'kasirCustomerSearch'
+)
+.value
+);
+},
+350
+);
+}
+);
+/* PELANGGAN SEARCH */
+document
+.getElementById('pelangganSearch')
+.addEventListener(
+'input',
+function() {
+debounce(
+'pelanggan',
+function() {
+loadPelanggan(
+document
+.getElementById(
+'pelangganSearch'
+
+)
+.value
+);
+},
+350
+);
+}
+);
+/* RIWAYAT SEARCH + FILTER */
+document.getElementById('riwayatSearch').addEventListener('input', function () {
+  debounce('riwayat', function () {
+    loadRiwayat(document.getElementById('riwayatSearch').value);
+  }, 350);
+});
+document.getElementById('riwayatCategoryFilter').addEventListener('change', function () {
+  loadRiwayat(document.getElementById('riwayatSearch').value);
+});
+document.getElementById('riwayatSourceFilter').addEventListener('change', function () {
+  loadRiwayat(document.getElementById('riwayatSearch').value);
+});
+document.getElementById('riwayatDateShortcut').addEventListener('change', function () {
+  var custom = this.value === 'CUSTOM';
+  document.getElementById('riwayatCustomDates').style.display = custom ? 'flex' : 'none';
+  if (!custom) { document.getElementById('riwayatStartDate').value = ''; document.getElementById('riwayatEndDate').value = ''; }
+  loadRiwayat(document.getElementById('riwayatSearch').value);
+});
+document.getElementById('riwayatStartDate').addEventListener('change', function () { loadRiwayat(document.getElementById('riwayatSearch').value); });
+document.getElementById('riwayatEndDate').addEventListener('change', function () { loadRiwayat(document.getElementById('riwayatSearch').value); });
+document.getElementById('trackingCustomerSearch').addEventListener('input', function () {
+  debounce('trackingCustomer', function () { searchTrackingCustomers(document.getElementById('trackingCustomerSearch').value); }, 300);
+});
+/* ADD CUSTOMER */
+document
+.getElementById(
+'btnTambahCustomerKasir'
+)
+.addEventListener(
+'click',
+openCustomerModal
+);
+
+/* SAVE CUSTOMER */
+document
+.getElementById(
+'btnSaveCustomer'
+)
+.addEventListener(
+'click',
+saveNewCustomer
+);
+/* CATEGORY */
+document
+.querySelectorAll('.category-btn')
+.forEach(function(button) {
+button.addEventListener(
+'click',
+function() {
+selectCategory(
+this.dataset.category
+);
+}
+);
+});
+/* ITEM SELECT */
+document
+.getElementById('menuItemSelect')
+.addEventListener(
+'change',
+updateAreaCodeVisibility
+);
+/* ADD ITEM */
+document
+.getElementById('btnAddItem')
+.addEventListener(
+'click',
+addItemToCart
+);
+
+/* PAYMENT */
+document
+.querySelectorAll('.payment-btn')
+.forEach(function(button) {
+button.addEventListener(
+'click',
+function() {
+selectPayment(
+this.dataset.payment
+);
+}
+);
+});
+/* SAVE SALE */
+document
+.getElementById('btnSaveSale')
+.addEventListener(
+'click',
+saveSale
+);
+/* IMPORT EXCEL KRISNA ONLINE */
+var openImportButton = document.getElementById('btnOpenKrisnaImport');
+if (openImportButton) openImportButton.addEventListener('click', openKrisnaImportModal);
+document.getElementById('btnKrisnaReadFile').addEventListener('click', readAndPreviewKrisnaFile);
+document.getElementById('btnKrisnaCommitImport').addEventListener('click', commitKrisnaImport);
+document.getElementById('btnKrisnaResetImport').addEventListener('click', openKrisnaImportModal);
+document.addEventListener('change', function (event) {
+  var target = event.target;
+  if (!target || !target.matches || !target.matches('.krisna-mapping-select')) return;
+  var key = target.getAttribute('data-mapping-key') || '';
+  if (!key) return;
+  var value = String(target.value || '').trim();
+  if (value) APP.krisnaManualMappings[key] = value;
+  else delete APP.krisnaManualMappings[key];
+  APP.krisnaMappingDirty = true;
+  var saveButton = document.getElementById('btnKrisnaCommitImport');
+  if (saveButton) saveButton.disabled = true;
+  var applyButton = document.getElementById('btnKrisnaApplyMappings');
+  if (applyButton) {
+    applyButton.disabled = false;
+    applyButton.innerHTML = '<i class="fa-solid fa-rotate me-2"></i>Terapkan Semua Perubahan & Periksa Ulang';
+  }
+  var notice = document.getElementById('krisnaMappingNotice');
+  if (notice) {
+    notice.className = 'krisna-mapping-notice pending';
+    notice.innerHTML = '<i class="fa-solid fa-circle-exclamation me-1"></i> Ada perubahan yang belum diterapkan. Sesuaikan semua nama terlebih dahulu, lalu klik tombol Terapkan & Periksa Ulang.';
+  }
+});
+document.addEventListener('click', function (event) {
+  var button = event.target && event.target.closest ? event.target.closest('#btnKrisnaApplyMappings') : null;
+  if (!button) return;
+  if (APP.krisnaMappingDirty) requestKrisnaImportPreview();
+  else showToast('Belum ada perubahan pemetaan yang perlu diterapkan.', 'info');
+});
+document.getElementById('btnSaveEditCustomer').addEventListener('click', saveEditedCustomer);
+document.getElementById('krisnaImportFile').addEventListener('change', function () {
+  var file = this.files && this.files[0];
+  document.getElementById('krisnaImportFileName').textContent = file ? file.name : 'Belum ada file dipilih';
+  document.getElementById('krisnaImportFileInfo').textContent = file ? (Math.max(1, Math.round(file.size / 1024)) + ' KB · Siap dibaca') : 'Pilih file Excel, lalu klik Baca & Validasi.';
+  APP.krisnaRawRows = null;
+  APP.krisnaPreview = null;
+  APP.krisnaManualMappings = {};
+  APP.krisnaMappingDirty = false;
+  document.getElementById('krisnaImportMapping').style.display = 'none';
+  document.getElementById('krisnaImportMapping').innerHTML = '';
+  document.getElementById('krisnaImportSummary').style.display = 'none';
+  document.getElementById('krisnaImportPreview').style.display = 'none';
+  document.getElementById('btnKrisnaCommitImport').disabled = true;
+});
+/* REPORT */
+document
+.getElementById('btnLoadReport')
+.addEventListener(
+'click',
+loadReport
+);
+document
+.getElementById('btnDownloadReport')
+.addEventListener(
+'click',
+downloadReportPDF
+);
+/* EDIT */
+document
+.getElementById('btnSaveEdit')
+
+.addEventListener(
+'click',
+saveEdit
+);
+document
+.getElementById('btnAddEditItem')
+.addEventListener(
+'click',
+addEditItem
+);
+}
+/* ================================================================
+IMPORT EXCEL KRISNA ONLINE
+================================================================ */
+function openKrisnaImportModal() {
+  APP.krisnaRawRows = null;
+  APP.krisnaPreview = null;
+  APP.krisnaManualMappings = {};
+  APP.krisnaMappingDirty = false;
+  document.getElementById('krisnaImportFile').value = '';
+  document.getElementById('krisnaImportFileName').textContent = 'Belum ada file dipilih';
+  document.getElementById('krisnaImportFileInfo').textContent = 'Pilih file Excel, lalu klik Baca & Validasi.';
+  document.getElementById('krisnaImportSummary').style.display = 'none';
+  document.getElementById('krisnaImportSummary').innerHTML = '';
+  document.getElementById('krisnaImportMapping').style.display = 'none';
+  document.getElementById('krisnaImportMapping').innerHTML = '';
+  document.getElementById('krisnaImportPreview').style.display = 'none';
+  document.getElementById('krisnaImportPreview').innerHTML = '';
+  document.getElementById('krisnaImportFooterNote').textContent = 'Data belum disimpan sampai impor dikonfirmasi.';
+  document.getElementById('btnKrisnaCommitImport').disabled = true;
+  document.getElementById('btnKrisnaReadFile').disabled = false;
+  document.getElementById('btnKrisnaReadFile').textContent = 'Baca & Validasi';
+  document.getElementById('krisnaImportDate').value = document.getElementById('krisnaImportDate').value || '2026-10-10';
+  if (APP.currentPage !== 'ImportExcel') navigateTo('ImportExcel');
+}
+
+function readAndPreviewKrisnaFile() {
+  var fileInput = document.getElementById('krisnaImportFile');
+  var file = fileInput.files && fileInput.files[0];
+  var date = document.getElementById('krisnaImportDate').value;
+  if (!file) { showToast('Pilih file Excel terlebih dahulu.', 'error'); return; }
+  if (!date) { showToast('Tanggal transaksi wajib dipilih.', 'error'); return; }
+  if (typeof XLSX === 'undefined') { showToast('Pustaka pembaca Excel belum termuat. Periksa koneksi internet lalu muat ulang aplikasi.', 'error'); return; }
+  var button = document.getElementById('btnKrisnaReadFile');
+  button.disabled = true;
+  button.innerHTML = '<span class="spinner-small"></span>Membaca...';
+  var reader = new FileReader();
+  reader.onload = function (event) {
+    try {
+      var workbook = XLSX.read(event.target.result, { type: 'array', cellDates: false });
+      if (!workbook.SheetNames || !workbook.SheetNames.length) throw new Error('Workbook tidak memiliki sheet.');
+      var worksheet = workbook.Sheets[workbook.SheetNames[0]];
+      var rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, raw: true, defval: '' });
+      if (!rows || !rows.length) throw new Error('Sheet Excel kosong.');
+      APP.krisnaRawRows = rows;
+      APP.krisnaFileName = file.name;
+      document.getElementById('krisnaImportFileName').textContent = file.name;
+      document.getElementById('krisnaImportFileInfo').textContent = rows.filter(function (r) { return r.some(function (v) { return String(v == null ? '' : v).trim() !== ''; }); }).length + ' baris terdeteksi · Menguji data dan database...';
+      requestKrisnaImportPreview();
+    } catch (err) {
+      button.disabled = false;
+      button.textContent = 'Baca & Validasi';
+      showToast('File Excel tidak dapat dibaca: ' + (err.message || err), 'error');
+    }
+  };
+  reader.onerror = function () {
+    button.disabled = false;
+    button.textContent = 'Baca & Validasi';
+    showToast('Gagal membaca file dari perangkat.', 'error');
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function requestKrisnaImportPreview() {
+  APP.krisnaMappingDirty = false;
+  var button = document.getElementById('btnKrisnaReadFile');
+  button.disabled = true;
+  button.innerHTML = '<span class="spinner-small"></span>Validasi...';
+  document.getElementById('krisnaImportSummary').style.display = 'block';
+  document.getElementById('krisnaImportSummary').innerHTML = '<div class="loading-box">Memeriksa ID pelanggan, menyiapkan saran pencocokan manual, kategori produk, kode lapak, duplikasi, dan harga...</div>';
+  document.getElementById('krisnaImportMapping').style.display = 'none';
+  document.getElementById('krisnaImportMapping').innerHTML = '';
+  document.getElementById('krisnaImportPreview').style.display = 'none';
+  document.getElementById('btnKrisnaCommitImport').disabled = true;
+  google.script.run
+    .withSuccessHandler(function (result) {
+      button.disabled = false;
+      button.textContent = 'Baca & Validasi';
+      if (!result || !result.success) {
+        showToast(result && result.message ? result.message : 'Pratinjau impor gagal.', 'error');
+        return;
+      }
+      APP.krisnaPreview = result;
+      APP.krisnaMappingDirty = false;
+      renderKrisnaImportPreview(result);
+    })
+    .withFailureHandler(function (error) {
+      button.disabled = false;
+      button.textContent = 'Baca & Validasi';
+      APP.krisnaMappingDirty = Object.keys(APP.krisnaManualMappings || {}).length > 0;
+      document.getElementById('krisnaImportSummary').innerHTML = '';
+      showToast(getErrorMessage(error), 'error');
+    })
+    .previewKrisnaExcelImport(APP.krisnaRawRows, document.getElementById('krisnaImportDate').value, APP.token, APP.krisnaManualMappings);
+}
+
+function renderKrisnaImportPreview(result) {
+  var rupiah = function (n) { return 'Rp ' + Number(n || 0).toLocaleString('id-ID'); };
+  var summary = document.getElementById('krisnaImportSummary');
+  summary.style.display = 'block';
+  summary.innerHTML = '<div class="row g-2 mb-3">' +
+    '<div class="col-6 col-md-3"><div class="krisna-import-stat"><div class="krisna-import-stat-label">Total baris</div><div class="krisna-import-stat-value">' + result.rows.length + '</div></div></div>' +
+    '<div class="col-6 col-md-3"><div class="krisna-import-stat"><div class="krisna-import-stat-label">Siap diimpor</div><div class="krisna-import-stat-value text-success">' + result.validCount + '</div></div></div>' +
+    '<div class="col-6 col-md-3"><div class="krisna-import-stat"><div class="krisna-import-stat-label">Perlu diperiksa</div><div class="krisna-import-stat-value ' + (result.errorCount ? 'text-danger' : '') + '">' + result.errorCount + '</div></div></div>' +
+    '<div class="col-6 col-md-3"><div class="krisna-import-stat"><div class="krisna-import-stat-label">Estimasi total valid</div><div class="krisna-import-stat-value" style="font-size:17px;">' + rupiah(result.totalAmount) + '</div></div></div>' +
+    '</div><div class="alert ' + (result.errorCount ? 'alert-warning' : 'alert-success') + ' py-2 mb-0" style="font-size:12px;">' +
+    (result.errorCount ? 'Baris bermasalah tidak akan disimpan. Kamu juga bisa memetakan nama Excel ke pelanggan database secara manual sebelum mengimpor baris valid.' : 'Semua baris lolos validasi awal. Kamu tetap bisa menyesuaikan pemetaan pelanggan secara manual bila diperlukan.') + '</div>';
+
+  renderKrisnaImportMapping(result.mappingGroups || []);
+  var html = '<div class="krisna-import-table-wrap"><table class="table table-sm table-hover align-middle krisna-import-table"><thead><tr>' +
+    '<th>Baris</th><th>Nama pelanggan</th><th>Kode lapak</th><th>Lapak</th><th>Tenda</th><th>Meja</th><th>Produk sumber</th><th>Kategori JENIS_PRODUK</th><th>Catatan transaksi</th><th>ID pelanggan yang dipakai/dibuat</th><th>Total</th><th>Status</th><th>Kesalahan</th>' +
+    '</tr></thead><tbody>';
+  result.rows.forEach(function (r) {
+    html += '<tr><td>' + r.sourceRow + '</td><td>' + escapeHtml(r.nama || '-') + '</td><td>' + escapeHtml((r.kodeLapakParsed || []).join(', ') || r.kodeLapak || '-') + '</td>' +
+      '<td>' + (r.lapakQty == null ? '-' : r.lapakQty) + '</td><td>' + (r.tendaQty == null ? '-' : r.tendaQty) + '</td><td>' + (r.mejaQty == null ? '-' : r.mejaQty) + '</td>' +
+      '<td>' + escapeHtml(r.produk || '-') + '</td><td>' + escapeHtml(r.jenisProduk || '—') + '</td><td>' + escapeHtml(r.catatan || '—') + '</td>' +
+      '<td><strong>' + escapeHtml(r.customerId || '-') + '</strong><div class="text-muted" style="font-size:10px;">' + escapeHtml(r.customerStatus || '-') + '</div></td><td>' + rupiah(r.subtotal) + '</td>' +
+      '<td><span class="krisna-import-status ' + (r.valid ? 'ok' : 'bad') + '">' + (r.valid ? 'VALID' : 'PERIKSA') + '</span></td>' +
+      '<td class="krisna-import-errors">' + (r.errors && r.errors.length ? escapeHtml(r.errors.join(' ')) : '—') + '</td></tr>';
+  });
+  html += '</tbody></table></div>';
+  document.getElementById('krisnaImportPreview').innerHTML = html;
+  document.getElementById('krisnaImportPreview').style.display = 'block';
+  var commitButton = document.getElementById('btnKrisnaCommitImport');
+  commitButton.disabled = result.validCount < 1;
+  commitButton.innerHTML = '<i class="fa-solid fa-database me-2"></i>Simpan ' + result.validCount + ' Transaksi Valid';
+  document.getElementById('krisnaImportFooterNote').textContent = result.errorCount ? result.errorCount + ' baris bermasalah akan dilewati. Data valid akan disimpan.' : 'Pratinjau selesai. Belum ada data yang disimpan.';
+}
+
+
+function renderKrisnaImportMapping(groups) {
+  var box = document.getElementById('krisnaImportMapping');
+  if (!box) return;
+  groups = Array.isArray(groups) ? groups : [];
+  if (!groups.length) {
+    box.style.display = 'none';
+    box.innerHTML = '';
+    return;
+  }
+  var html = '<div class="card-box krisna-mapping-shell"><div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3"><div><div class="card-title mb-1"><i class="fa-solid fa-link me-2"></i>Pencocokan Pelanggan Manual</div><div class="text-muted" style="font-size:12px;">Pilih pelanggan database untuk nama dari Excel, misalnya "Aryas" diarahkan ke "Aryasatya". Pilihan diterapkan ke semua baris dengan nama sumber yang sama.</div></div><div class="krisna-mapping-count">' + groups.length + ' nama sumber</div></div><div class="krisna-mapping-grid">';
+  groups.forEach(function (group) {
+    var key = group.sourceKey || '';
+    var selectHtml = '<select class="form-select krisna-mapping-select" data-mapping-key="' + escapeAttribute(key) + '">';
+    selectHtml += '<option value="">Gunakan keputusan otomatis</option>';
+    selectHtml += '<option value="__NEW__"' + (group.selectedId === '__NEW__' ? ' selected' : '') + '>Buat pelanggan baru dari nama Excel ini</option>';
+    (group.candidates || []).forEach(function (candidate) {
+      var selected = group.selectedId === candidate.id ? ' selected' : '';
+      selectHtml += '<option value="' + escapeAttribute(candidate.id) + '"' + selected + '>' + escapeHtml(candidate.nama || '-') + ' — ' + escapeHtml(candidate.id || '-') + (candidate.jenisProduk ? ' · ' + escapeHtml(candidate.jenisProduk) : '') + '</option>';
+    });
+    selectHtml += '</select>';
+    var chips = (group.candidates || []).slice(0, 5).map(function (candidate) {
+      return '<div class="krisna-mapping-candidate"><strong>' + escapeHtml(candidate.nama || '-') + '</strong><span>' + escapeHtml(candidate.id || '-') + (candidate.noHp ? ' · ' + escapeHtml(candidate.noHp) : '') + '</span></div>';
+    }).join('');
+    html += '<div class="krisna-mapping-card">' +
+      '<div class="krisna-mapping-head"><div><div class="krisna-mapping-name">' + escapeHtml(group.displayName || '-') + '</div><div class="krisna-mapping-meta">Excel: ' + escapeHtml((group.excelNames || []).join(', ') || '-') + ' · Baris: ' + escapeHtml((group.rowRefs || []).join(', ') || '-') + '</div></div><span class="krisna-mapping-badge">' + escapeHtml(group.selectedId === '__NEW__' ? 'Pelanggan baru' : (group.selectedId ? 'Dipilih' : 'Otomatis')) + '</span></div>' +
+      '<div class="text-muted mb-2" style="font-size:12px;">' + escapeHtml(group.status || '-') + '</div>' +
+      '<label class="field-label" style="margin-bottom:6px;">Pilih pelanggan database</label>' + selectHtml +
+      '<div class="krisna-mapping-candidates">' + (chips || '<div class="text-muted" style="font-size:12px;">Belum ada kandidat serupa yang ditemukan. Kamu bisa biarkan otomatis membuat pelanggan baru.</div>') + '</div>' +
+      '</div>';
+  });
+  html += '</div>' +
+    '<div class="krisna-mapping-actions">' +
+      '<div id="krisnaMappingNotice" class="krisna-mapping-notice' + (APP.krisnaMappingDirty ? ' pending' : '') + '">' +
+        (APP.krisnaMappingDirty ? '<i class="fa-solid fa-circle-exclamation me-1"></i> Perubahan belum diterapkan.' : '<i class="fa-solid fa-circle-check me-1"></i> Sesuaikan semua pilihan, lalu terapkan untuk menghitung ulang pratinjau.') +
+      '</div>' +
+      '<button type="button" class="btn btn-primary" id="btnKrisnaApplyMappings"' + (APP.krisnaMappingDirty ? '' : ' disabled') + '><i class="fa-solid fa-rotate me-2"></i>Terapkan Semua Perubahan & Periksa Ulang</button>' +
+    '</div></div>';
+  box.innerHTML = html;
+  box.style.display = 'block';
+}
+
+function commitKrisnaImport() {
+  if (APP.krisnaMappingDirty) {
+    showToast('Terapkan semua perubahan pemetaan dan periksa ulang pratinjau sebelum menyimpan transaksi.', 'warning');
+    return;
+  }
+  if (!APP.krisnaRawRows || !APP.krisnaPreview || !APP.krisnaPreview.validCount) {
+    showToast('Baca dan validasi file terlebih dahulu.', 'error');
+    return;
+  }
+  var p = APP.krisnaPreview;
+  var confirmation = 'Impor ' + p.validCount + ' struk Krisna Online tanggal ' + document.getElementById('krisnaImportDate').value + '?';
+  if (p.errorCount) confirmation += '\n\n' + p.errorCount + ' baris bermasalah akan dilewati dan tidak disimpan.';
+  confirmation += '\n\nKategori: KRISNA\nPembayaran: CASH\nStatus: PENDING';
+  if (!confirm(confirmation)) return;
+
+  var button = document.getElementById('btnKrisnaCommitImport');
+  button.disabled = true;
+  button.innerHTML = '<span class="spinner-small"></span>Menyimpan...';
+  document.getElementById('btnKrisnaReadFile').disabled = true;
+  google.script.run
+    .withSuccessHandler(function (result) {
+      button.disabled = false;
+      document.getElementById('btnKrisnaReadFile').disabled = false;
+      button.innerHTML = '<i class="fa-solid fa-database me-2"></i>Simpan Transaksi Valid';
+      if (!result || !result.success) {
+        showToast(result && result.message ? result.message : 'Impor tidak berhasil.', 'error');
+        return;
+      }
+      showToast(result.message || 'Impor berhasil.', 'success');
+      button.disabled = true;
+      button.innerHTML = '<i class="fa-solid fa-check me-2"></i>Impor Selesai';
+      document.getElementById('krisnaImportFooterNote').textContent = 'Impor selesai. Klik Pilih File Lain / Reset untuk memulai impor berikutnya.';
+      loadDashboardData();
+      loadRiwayat('');
+      loadPelanggan('');
+      APP.krisnaRawRows = null;
+      APP.krisnaPreview = null;
+    })
+    .withFailureHandler(function (error) {
+      button.disabled = false;
+      document.getElementById('btnKrisnaReadFile').disabled = false;
+      button.innerHTML = '<i class="fa-solid fa-database me-2"></i>Simpan Transaksi Valid';
+      showToast(getErrorMessage(error), 'error');
+    })
+    .commitKrisnaExcelImport(APP.krisnaRawRows, document.getElementById('krisnaImportDate').value, APP.token, APP.krisnaManualMappings);
+}
+
+/* ================================================================
+SESSION
+================================================================ */
+function checkSession() {
+const token = localStorage.getItem('wby_akses_token');
+const username = localStorage.getItem('wby_akses_username');
+const checkedToken = token;
+if (!token) {
+showLogin();
+return;
+}
+APP.token = token;
+APP.username = username || '';
+setLoginButtonLoading(true, 'Memeriksa sesi...');
+google.script.run
+.withSuccessHandler(function(result) {
+setLoginButtonLoading(false, 'Masuk');
+// Abaikan respons validasi lama jika pengguna sudah login lagi.
+if (localStorage.getItem('wby_akses_token') !== checkedToken || APP.token !== checkedToken) {
+return;
+}
+if (result && result.valid) {
+showMainApp();
+navigateTo('Dashboard');
+} else {
+clearSession();
+showLogin();
+}
+})
+.withFailureHandler(function() {
+setLoginButtonLoading(false, 'Masuk');
+// Jangan menghapus sesi baru akibat request validasi lama.
+if (localStorage.getItem('wby_akses_token') !== checkedToken || APP.token !== checkedToken) {
+return;
+}
+clearSession();
+showLogin();
+})
+.validateSession(checkedToken);
+}
+/* ================================================================
+LOGIN
+================================================================ */
+function handleLogin() {
+
+const username =
+document
+.getElementById(
+'loginUsername'
+)
+.value
+.trim();
+const password =
+document
+.getElementById(
+'loginPassword'
+)
+.value;
+if (!username || !password) {
+showLoginError(
+'Username dan password wajib diisi.'
+);
+return;
+}
+hideLoginError();
+setLoginButtonLoading(
+true,
+'Memeriksa...'
+);
+google.script.run
+.withSuccessHandler(function(result) {
+setLoginButtonLoading(
+false,
+'Masuk'
+);
+if (
+!result ||
+!result.success
+) {
+showLoginError(
+
+result &&
+result.message
+? result.message
+: 'Login gagal.'
+);
+return;
+}
+APP.token =
+result.token || '';
+APP.username =
+result.username ||
+username;
+localStorage.setItem(
+'wby_akses_token',
+APP.token
+);
+localStorage.setItem(
+'wby_akses_username',
+APP.username
+);
+showMainApp();
+navigateTo('Dashboard');
+})
+.withFailureHandler(function(error) {
+setLoginButtonLoading(
+false,
+'Masuk'
+);
+showLoginError(
+getErrorMessage(error)
+);
+})
+.loginAdmin(
+username,
+password
+);
+
+}
+/* ================================================================
+LOGIN UI
+================================================================ */
+function setLoginButtonLoading(
+loading,
+text
+) {
+const button =
+document.getElementById(
+'loginButton'
+);
+button.disabled = loading;
+if (loading) {
+button.innerHTML =
+'<span class="spinner-small"></span>' +
+escapeHtml(text);
+} else {
+button.textContent =
+text;
+}
+}
+function showLoginError(message) {
+const el =
+document.getElementById(
+'loginError'
+);
+el.textContent =
+message || 'Terjadi kesalahan.';
+el.style.display =
+'block';
+}
+function hideLoginError() {
+
+document
+.getElementById(
+'loginError'
+)
+.style.display =
+'none';
+}
+/* ================================================================
+SHOW LOGIN / MAIN
+================================================================ */
+function showLogin() {
+document
+.getElementById('loginView')
+.style.display =
+'flex';
+document
+.getElementById('mainView')
+.style.display =
+'none';
+}
+function showMainApp() {
+console.log('=================================');
+console.log('PPM AKSES: SHOW MAIN APP');
+console.log('=================================');
+var loginView =
+document.getElementById('loginView');
+var mainView =
+document.getElementById('mainView');
+console.log(
+'loginView ditemukan:',
+!!loginView
+);
+console.log(
+'mainView ditemukan:',
+!!mainView
+);
+
+if (!mainView) {
+alert(
+'ERROR PPM AKSES: mainView tidak ditemukan.'
+);
+return;
+}
+// Sembunyikan login
+if (loginView) {
+loginView.style.setProperty(
+'display',
+'none',
+'important'
+);
+}
+// Tampilkan aplikasi
+mainView.style.setProperty(
+'display',
+'block',
+'important'
+);
+mainView.style.setProperty(
+'visibility',
+'visible',
+'important'
+);
+mainView.style.setProperty(
+'opacity',
+'1',
+'important'
+);
+document.body.style.visibility = 'visible';
+console.log(
+'PPM AKSES: MAIN VIEW SUDAH DIPAKSA TAMPIL'
+);
+}
+/* ================================================================
+LOGOUT
+================================================================ */
+
+function handleLogout() {
+if (
+!confirm(
+'Apakah kamu yakin ingin keluar?'
+)
+) {
+return;
+}
+const oldToken =
+APP.token;
+clearSession();
+showLogin();
+if (oldToken) {
+google.script.run
+.withSuccessHandler(
+function() {}
+)
+.withFailureHandler(
+function() {}
+)
+.logout(
+oldToken
+);
+}
+}
+/* ================================================================
+CLEAR SESSION
+================================================================ */
+function clearSession() {
+APP.token = '';
+APP.username = '';
+
+localStorage.removeItem(
+'wby_akses_token'
+);
+localStorage.removeItem(
+'wby_akses_username'
+);
+}
+/* ================================================================
+NAVIGATION
+================================================================ */
+function navigateTo(page) {
+APP.currentPage =
+page;
+document
+.querySelectorAll('.page')
+.forEach(function(section) {
+section.classList.remove(
+'active'
+);
+});
+const target =
+document.getElementById(
+'page' + page
+);
+if (target) {
+target.classList.add(
+'active'
+);
+}
+document
+.querySelectorAll('.nav-btn, .desktop-nav-btn')
+.forEach(function(button) {
+
+button.classList.toggle(
+'active',
+button.dataset.page === page
+);
+});
+window.scrollTo({
+top: 0,
+behavior: 'smooth'
+});
+/*
+* Load hanya ketika diperlukan.
+*/
+if (page === 'Dashboard') {
+loadDashboardData();
+}
+if (page === 'Kasir') {
+loadMenuData();
+if (!APP.activeCustomer) {
+renderKasirCustomerSearch();
+}
+}
+if (page === 'Pelanggan') {
+loadPelanggan(
+document
+.getElementById(
+'pelangganSearch'
+)
+.value
+);
+}
+if (page === 'Riwayat') {
+loadRiwayat(document.getElementById('riwayatSearch').value);
+}
+if (page === 'ImportExcel') {
+  // Halaman impor hanya tersedia pada desktop.
+  if (window.matchMedia('(max-width: 767px)').matches) navigateTo('Dashboard');
+}
+if (page === 'Tracking') {
+  if (window.matchMedia('(max-width: 767px)').matches) navigateTo('Dashboard');
+}
+}
+/* ================================================================
+DASHBOARD
+================================================================ */
+function renderEmptyDashboard() {
+document
+.getElementById(
+'dashboardOmzet'
+)
+.textContent =
+'Rp 0';
+document
+.getElementById(
+'dashboardInput'
+)
+.textContent =
+'0';
+document
+.getElementById(
+'dashboardPelanggan'
+)
+.textContent =
+'0';
+}
+function loadDashboardData() {
+const activity =
+document.getElementById(
+'dashboardActivity'
+);
+
+activity.innerHTML =
+'<div class="loading-box">Memuat aktivitas...</div>';
+google.script.run
+.withSuccessHandler(function(data) {
+data =
+data || {};
+document
+.getElementById(
+'dashboardOmzet'
+)
+.textContent =
+'Rp ' +
+formatRupiah(
+data.omzetMingguIni || 0
+);
+document
+.getElementById(
+'dashboardInput'
+)
+.textContent =
+data.inputMingguIni || 0;
+document
+.getElementById(
+'dashboardPelanggan'
+)
+.textContent =
+data.totalPelanggan || 0;
+renderDashboardActivity(
+data.recentActivity ||
+data.aktivitasTerbaru ||
+[]
+);
+})
+.withFailureHandler(function(error) {
+activity.innerHTML =
+emptyStateHtml(
+'Dashboard gagal dimuat.'
+
+);
+console.error(
+'Dashboard:',
+error
+);
+})
+.getDashboardData(APP.token);
+}
+function renderDashboardActivity(
+list
+) {
+const container =
+document.getElementById(
+'dashboardActivity'
+);
+if (
+!Array.isArray(list) ||
+!list.length
+) {
+container.innerHTML =
+emptyStateHtml(
+'Belum ada aktivitas.'
+);
+return;
+}
+container.innerHTML =
+list.map(function(item) {
+const code =
+item.kodeStruk ||
+item.kode ||
+'-';
+const name =
+item.nama ||
+item.namaPelanggan ||
+'-';
+
+const date =
+item.timestamp ||
+item.tanggal ||
+'-';
+const total =
+Number(
+item.total || 0
+);
+return `
+<div class="history-card">
+<div class="history-top">
+<div class="history-code">
+${escapeHtml(code)}
+</div>
+<div class="history-date">
+${escapeHtml(formatDateValue(date))}
+</div>
+</div>
+<div class="history-name">
+${escapeHtml(name)}
+</div>
+<div class="history-meta">
+${escapeHtml(
+item.kategori || '-'
+)}
+</div>
+<div class="history-meta">
+Rp ${formatRupiah(total)}
+</div>
+</div>
+`;
+}).join('');
+}
+/* ================================================================
+CUSTOMER SEARCH DASHBOARD
+================================================================ */
+
+function searchDashboardCustomer(
+keyword
+) {
+const container =
+document.getElementById(
+'dashboardCustomerResults'
+);
+keyword =
+String(
+keyword || ''
+).trim();
+if (!keyword) {
+container.innerHTML =
+'';
+return;
+}
+container.innerHTML =
+'<div class="loading-box">Mencari...</div>';
+google.script.run
+.withSuccessHandler(function(results) {
+renderCustomerResults(
+results || [],
+container,
+'dashboard'
+);
+})
+.withFailureHandler(function(error) {
+container.innerHTML =
+emptyStateHtml(
+'Pencarian gagal.'
+);
+})
+.searchPelanggan(
+
+keyword, APP.token);
+}
+/* ================================================================
+MENU
+================================================================ */
+function loadMenuData() {
+/*
+* Hindari request berulang jika menu sudah tersedia.
+*/
+if (
+APP.menu.length
+) {
+renderMenuSelect();
+return;
+}
+google.script.run
+.withSuccessHandler(function(menu) {
+APP.menu =
+Array.isArray(menu)
+? menu
+: [];
+renderMenuSelect();
+})
+.withFailureHandler(function(error) {
+console.error(
+'getMenu:',
+error
+);
+showToast(
+'Menu gagal dimuat.',
+'error'
+);
+
+})
+.getMenu(APP.token);
+/*
+* QRIS dipisahkan agar kegagalan QRIS
+* tidak membuat menu gagal tampil.
+*/
+google.script.run
+.withSuccessHandler(function(url) {
+APP.qrisUrl =
+url || '';
+updateQRISImage();
+})
+.withFailureHandler(function(error) {
+console.error(
+'getQRIS:',
+error
+);
+})
+.getQRIS(APP.token);
+}
+function renderMenuSelect() {
+const select =
+document.getElementById(
+'menuItemSelect'
+);
+const current =
+select.value;
+select.innerHTML =
+'<option value="">Pilih item</option>';
+APP.menu.forEach(function(item) {
+
+const option =
+document.createElement(
+'option'
+);
+option.value =
+item.namaItem ||
+item.nama ||
+'';
+option.textContent =
+(
+item.namaItem ||
+item.nama ||
+''
+) +
+(
+item.harga != null
+? ' — Rp ' +
+formatRupiah(
+item.harga
+)
+: ''
+);
+select.appendChild(
+option
+);
+});
+if (current) {
+select.value =
+current;
+}
+updateAreaCodeVisibility();
+}
+/* ================================================================
+QRIS
+================================================================ */
+
+function updateQRISImage() {
+const image =
+document.getElementById(
+'qrisImage'
+);
+if (
+APP.qrisUrl
+) {
+image.src =
+APP.qrisUrl;
+} else {
+image.removeAttribute(
+'src'
+);
+}
+}
+/* ================================================================
+KASIR CUSTOMER SEARCH
+================================================================ */
+function searchKasirCustomer(
+keyword
+) {
+const container =
+document.getElementById(
+'kasirCustomerResults'
+);
+keyword =
+String(
+keyword || ''
+).trim();
+if (!keyword) {
+container.innerHTML =
+'';
+
+return;
+}
+container.innerHTML =
+'<div class="loading-box">Mencari...</div>';
+google.script.run
+.withSuccessHandler(function(results) {
+renderCustomerResults(
+results || [],
+container,
+'kasir'
+);
+})
+.withFailureHandler(function(error) {
+container.innerHTML =
+emptyStateHtml(
+'Pencarian gagal.'
+);
+})
+.searchPelanggan(
+keyword, APP.token);
+}
+/* ================================================================
+CUSTOMER RESULT RENDER
+================================================================ */
+function renderCustomerResults(
+results,
+container,
+source
+) {
+if (
+!Array.isArray(results) ||
+!results.length
+) {
+
+container.innerHTML =
+emptyStateHtml(
+'Pelanggan tidak ditemukan.'
+);
+return;
+}
+container.innerHTML =
+results.map(function(customer) {
+return `
+<div
+class="customer-result"
+data-customer-id="${escapeAttribute(
+customer.id || ''
+)}"
+>
+<div class="customer-result-name">
+${escapeHtml(
+customer.nama || '-'
+)}
+</div>
+<div class="customer-result-meta">
+${escapeHtml(
+customer.id || '-'
+)}
+·
+${escapeHtml(
+customer.noHp || '-'
+)}
+</div>
+</div>
+`;
+}).join('');
+container
+.querySelectorAll(
+'.customer-result'
+)
+.forEach(function(element, index) {
+element.addEventListener(
+'click',
+function() {
+
+const customer =
+results[index];
+if (
+source === 'kasir'
+) {
+selectCustomerForKasir(
+customer
+);
+} else {
+navigateTo(
+'Kasir'
+);
+selectCustomerForKasir(
+customer
+);
+}
+}
+);
+});
+}
+/* ================================================================
+SET CUSTOMER
+================================================================ */
+function selectCustomerForKasir(
+customer
+) {
+if (!customer) {
+return;
+}
+APP.activeCustomer =
+customer;
+setKasirCustomer(
+customer
+
+);
+}
+function setKasirCustomer(
+customer
+) {
+const container =
+document.getElementById(
+'kasirSelectedCustomer'
+);
+container.innerHTML = `
+<div class="selected-customer">
+<div class="selected-customer-name">
+${escapeHtml(
+customer.nama || '-'
+)}
+</div>
+<div class="selected-customer-meta">
+${escapeHtml(
+customer.id || '-'
+)}
+·
+${escapeHtml(
+customer.noHp || '-'
+)}
+</div>
+<button
+type="button"
+id="btnChangeCustomer"
+class="btn-secondary-custom w-100 mt-2"
+>
+Ganti Pelanggan
+</button>
+</div>
+`;
+document
+.getElementById(
+'kasirCustomerSearchBox'
+)
+.style.display =
+
+'none';
+document
+.getElementById(
+'btnTambahCustomerKasir'
+)
+.style.display =
+'none';
+document
+.getElementById(
+'btnChangeCustomer'
+)
+.addEventListener(
+'click',
+function() {
+APP.activeCustomer =
+null;
+renderKasirCustomerSearch();
+}
+);
+}
+function renderKasirCustomerSearch() {
+document
+.getElementById(
+'kasirSelectedCustomer'
+)
+.innerHTML =
+'';
+document
+.getElementById(
+'kasirCustomerSearchBox'
+)
+.style.display =
+'block';
+document
+.getElementById(
+'btnTambahCustomerKasir'
+)
+
+.style.display =
+'block';
+document
+.getElementById(
+'kasirCustomerSearch'
+)
+.value =
+'';
+document
+.getElementById(
+'kasirCustomerResults'
+)
+.innerHTML =
+'';
+}
+/* ================================================================
+CUSTOMER MODAL
+================================================================ */
+function openCustomerModal() {
+document
+.getElementById(
+'newCustomerName'
+)
+.value =
+'';
+document
+.getElementById(
+'newCustomerPhone'
+)
+.value =
+'';
+document
+.getElementById(
+'newCustomerProduct'
+)
+.value =
+'';
+APP.bootstrap
+.customerModal
+
+.show();
+}
+/* ================================================================
+SAVE CUSTOMER
+================================================================ */
+function saveNewCustomer() {
+const nama =
+document
+.getElementById(
+'newCustomerName'
+)
+.value
+.trim();
+const noHp =
+document
+.getElementById(
+'newCustomerPhone'
+)
+.value
+.trim();
+const jenisProduk =
+document
+.getElementById(
+'newCustomerProduct'
+)
+.value
+.trim();
+if (
+!nama ||
+!noHp ||
+!jenisProduk
+) {
+showToast(
+'Nama, No HP, dan Jenis Produk wajib diisi.',
+'error'
+);
+return;
+}
+
+const button =
+document.getElementById(
+'btnSaveCustomer'
+);
+setButtonLoading(
+button,
+true,
+'Menyimpan...'
+);
+google.script.run
+.withSuccessHandler(function(result) {
+setButtonLoading(
+button,
+false,
+'Simpan'
+);
+if (
+!result ||
+!result.success
+) {
+showToast(
+result &&
+result.message
+? result.message
+: 'Gagal menyimpan pelanggan.',
+'error'
+);
+return;
+}
+APP.activeCustomer =
+result.pelanggan;
+APP.bootstrap
+.customerModal
+.hide();
+setKasirCustomer(
+
+result.pelanggan
+);
+showToast(
+'Pelanggan berhasil ditambahkan.',
+'success'
+);
+if (
+APP.currentPage ===
+'Pelanggan'
+) {
+loadPelanggan('');
+}
+})
+.withFailureHandler(function(error) {
+setButtonLoading(
+button,
+false,
+'Simpan'
+);
+showToast(
+getErrorMessage(error),
+'error'
+);
+})
+.tambahPelanggan(
+nama,
+noHp,
+jenisProduk, APP.token);
+}
+/* ================================================================
+EDIT PELANGGAN / NON-MEMBER
+================================================================ */
+function openEditCustomer(id) {
+  var customer = (APP.customerCache || []).find(function (c) { return String(c.id) === String(id); });
+  if (!customer) { showToast('Data pelanggan tidak ditemukan pada daftar. Muat ulang halaman pelanggan.', 'error'); return; }
+  APP.editingCustomer = customer;
+  document.getElementById('editCustomerId').value = customer.id || '';
+  document.getElementById('editCustomerName').value = customer.nama || '';
+  document.getElementById('editCustomerPhone').value = String(customer.noHp || '').replace(/^'+/, '');
+  var product = String(customer.jenisProduk || '').trim();
+  var productSelect = document.getElementById('editCustomerProduct');
+  var allowed = ['Kuliner','Fashion','Aksesori','Lainnya'];
+  if (product && allowed.indexOf(product) === -1) {
+    var existingOption = Array.prototype.find.call(productSelect.options, function (opt) { return opt.value === product; });
+    if (!existingOption) { existingOption = document.createElement('option'); existingOption.value = product; existingOption.textContent = product + ' (kategori tersimpan)'; productSelect.appendChild(existingOption); }
+    productSelect.value = product;
+  } else { productSelect.value = product; }
+  if (APP.bootstrap.editCustomerModal) APP.bootstrap.editCustomerModal.show();
+}
+function saveEditedCustomer() {
+  if (!APP.editingCustomer) { showToast('Pilih pelanggan yang akan diedit.', 'error'); return; }
+  var payload = { id: APP.editingCustomer.id, nama: document.getElementById('editCustomerName').value.trim(), noHp: document.getElementById('editCustomerPhone').value.trim(), jenisProduk: document.getElementById('editCustomerProduct').value };
+  if (!payload.nama) { showToast('Nama pelanggan wajib diisi.', 'error'); return; }
+  var button = document.getElementById('btnSaveEditCustomer');
+  setButtonLoading(button, true, 'Menyimpan...');
+  google.script.run.withSuccessHandler(function (result) {
+    setButtonLoading(button, false, 'Simpan Perubahan');
+    if (!result || !result.success) { showToast(result && result.message ? result.message : 'Perubahan pelanggan gagal disimpan.', 'error'); return; }
+    if (APP.bootstrap.editCustomerModal) APP.bootstrap.editCustomerModal.hide();
+    if (APP.activeCustomer && APP.activeCustomer.id === result.pelanggan.id) APP.activeCustomer = result.pelanggan;
+    showToast('Data pelanggan berhasil diperbarui.', 'success');
+    loadPelanggan(document.getElementById('pelangganSearch').value || '');
+    APP.editingCustomer = null;
+  }).withFailureHandler(function (error) { setButtonLoading(button, false, 'Simpan Perubahan'); showToast(getErrorMessage(error), 'error'); }).updatePelanggan(payload, APP.token);
+}
+/* ================================================================
+TRACKING PELANGGAN
+================================================================ */
+function searchTrackingCustomers(keyword) {
+  var box = document.getElementById('trackingCustomerResults');
+  if (!String(keyword || '').trim()) { box.innerHTML = ''; return; }
+  box.innerHTML = '<div class="loading-box">Mencari pelanggan...</div>' ;
+  google.script.run.withSuccessHandler(function (results) {
+    results = Array.isArray(results) ? results : [];
+    if (!results.length) { box.innerHTML = emptyStateHtml('Pelanggan tidak ditemukan.'); return; }
+    box.innerHTML = results.map(function (c) { return '<button type="button" class="tracking-customer-option" data-tracking-id="' + escapeAttribute(c.id) + '"><strong>' + escapeHtml(c.nama || '-') + '</strong><span>' + escapeHtml(c.id || '-') + ' · ' + escapeHtml(c.jenisProduk || 'Kategori belum ditentukan') + '</span></button>'; }).join('');
+    box.querySelectorAll('[data-tracking-id]').forEach(function (button) { button.addEventListener('click', function () { loadCustomerTracking(this.getAttribute('data-tracking-id')); }); });
+  }).withFailureHandler(function (error) { box.innerHTML = emptyStateHtml('Gagal mencari pelanggan.'); console.error(error); }).searchPelanggan(keyword, APP.token);
+}
+function openCustomerTracking(id) {
+  var customer = (APP.customerCache || []).find(function (c) { return String(c.id) === String(id); });
+  navigateTo('Tracking');
+  if (customer) document.getElementById('trackingCustomerSearch').value = customer.nama || customer.id;
+  document.getElementById('trackingCustomerResults').innerHTML = '';
+  loadCustomerTracking(id);
+}
+function loadCustomerTracking(id) {
+  var history = document.getElementById('trackingCustomerHistory');
+  var summary = document.getElementById('trackingCustomerSummary');
+  history.innerHTML = '<div class="loading-box">Memuat riwayat pelanggan...</div>';
+  summary.innerHTML = '';
+  google.script.run.withSuccessHandler(function (result) {
+    if (!result || !result.success) { history.innerHTML = emptyStateHtml(result && result.message ? result.message : 'Tracking pelanggan gagal dimuat.'); return; }
+    APP.trackingCustomer = result.customer;
+    var c = result.customer;
+    summary.innerHTML = '<div class="card-box"><div class="d-flex flex-wrap align-items-start justify-content-between gap-3"><div><div class="history-code">' + escapeHtml(c.id) + '</div><div class="page-title" style="font-size:22px;margin-top:6px;">' + escapeHtml(c.nama) + '</div><div class="history-meta">HP: ' + escapeHtml(c.noHp || '-') + ' · Produk: ' + escapeHtml(c.jenisProduk || '-') + '</div></div><div class="tracking-stat"><span>Total transaksi</span><strong>' + result.totalTransaksi + '</strong></div><div class="tracking-stat"><span>Total nominal</span><strong>Rp ' + formatRupiah(result.totalNominal || 0) + '</strong></div></div><div class="mt-3"><strong>Riwayat kategori:</strong> ' + escapeHtml((result.kategori || []).join(', ') || 'Belum ada') + '</div></div>' ;
+    if (!result.transactions || !result.transactions.length) { history.innerHTML = emptyStateHtml('Pelanggan ini belum memiliki transaksi.'); return; }
+    history.innerHTML = result.transactions.map(function (tx) { var items = (tx.items || []).map(function (item) { return '<div class="history-item"><span>' + escapeHtml(item.namaItem || '-') + (item.kodeLapak ? ' (' + escapeHtml(item.kodeLapak) + ')' : '') + '</span><strong>' + Number(item.qty || 0) + 'x</strong></div>'; }).join(''); return '<div class="history-card"><div class="history-top"><div class="history-code">' + escapeHtml(tx.kodeStruk || '-') + '</div><div class="history-date">' + escapeHtml(tx.timestamp || '-') + '</div></div><div class="history-name">' + escapeHtml(tx.kategori || '-') + ' · ' + escapeHtml(tx.status || '-') + '</div><div class="history-meta">Pembayaran: ' + escapeHtml(tx.metodeBayar || '-') + ' · Sumber: ' + escapeHtml(tx.sumberInput || '-') + '</div><div class="history-items">' + (items || '<span class="text-muted">Tidak ada detail item.</span>') + '</div><div class="history-meta mt-2">Total: <strong>Rp ' + formatRupiah(tx.total || 0) + '</strong></div></div>'; }).join('');
+  }).withFailureHandler(function (error) { history.innerHTML = emptyStateHtml('Gagal memuat tracking pelanggan.'); showToast(getErrorMessage(error), 'error'); }).getPelangganTracking(id, APP.token);
+}
+/* ================================================================
+CATEGORY
+================================================================ */
+function selectCategory(
+category
+) {
+
+APP.selectedCategory =
+category;
+document
+.querySelectorAll(
+'.category-btn'
+)
+.forEach(function(button) {
+button.classList.toggle(
+'active',
+button.dataset.category ===
+category
+);
+});
+}
+/* ================================================================
+ITEM KODE LAPAK VISIBILITY
+================================================================ */
+function isAreaItemClient(
+itemName
+) {
+const item =
+String(
+itemName || ''
+)
+.trim()
+.toUpperCase();
+return (
+item === 'OPP' ||
+item === 'OPR' ||
+item === 'TENDA' ||
+item === 'TENDA PROMO' ||
+item === 'OPK' ||
+item === 'MEJA' ||
+item === 'EVENT'
+);
+}
+function updateAreaCodeVisibility() {
+const itemName =
+document
+.getElementById(
+'menuItemSelect'
+
+)
+.value;
+const box =
+document.getElementById(
+'areaCodeBox'
+);
+box.style.display =
+isAreaItemClient(
+itemName
+)
+? 'block'
+: 'none';
+const priceBox = document.getElementById('eventPriceBox');
+if (priceBox) priceBox.style.display = itemName === 'EVENT' ? 'block' : 'none';
+if (
+!isAreaItemClient(
+itemName
+)
+) {
+document
+.getElementById(
+'menuLapak'
+)
+.value = '';
+if (document.getElementById('menuCatatan')) document.getElementById('menuCatatan').value = '';
+if (document.getElementById('menuHarga')) document.getElementById('menuHarga').value = '';
+}
+}
+/* ================================================================
+ADD ITEM TO CART
+================================================================ */
+function addItemToCart() {
+const namaItem =
+document
+.getElementById(
+'menuItemSelect'
+)
+.value
+.trim();
+const qty =
+
+Number(
+document
+.getElementById(
+'menuQty'
+)
+.value
+);
+const kodeLapak =
+document
+.getElementById(
+'menuLapak'
+)
+.value
+.trim()
+.toUpperCase();
+const catatan = (document.getElementById('menuCatatan') || {}).value || '';
+const hargaManualEl = document.getElementById('menuHarga');
+const hargaManual = namaItem === 'EVENT' && hargaManualEl ? Number(hargaManualEl.value) : undefined;
+if (!namaItem) {
+showToast(
+'Pilih item terlebih dahulu.',
+'error'
+);
+return;
+}
+if (
+!Number.isInteger(qty) ||
+qty < 1
+) {
+showToast(
+'Qty harus minimal 1.',
+'error'
+);
+return;
+}
+if (isAreaItemClient(namaItem) && !kodeLapak) {
+
+showToast(
+'Kode lapak wajib diisi untuk ' +
+namaItem +
+'.',
+'error'
+);
+return;
+}
+/*
+* Item yang sama dengan kode lapak yang sama
+* digabungkan; kode lapak berbeda tetap terpisah.
+*/
+const existing =
+APP.cart.find(function(item) {
+return (
+item.namaItem ===
+namaItem &&
+String(
+item.kodeLapak || ''
+) ===
+String(
+kodeLapak || ''
+)
+);
+});
+if (existing) {
+existing.qty += qty;
+} else {
+APP.cart.push({
+namaItem:
+namaItem,
+qty:
+qty,
+kodeLapak:
+kodeLapak,
+catatan: catatan.trim(),
+hargaManual: (namaItem === 'EVENT' ? hargaManual : undefined)
+
+});
+}
+renderCart();
+document
+.getElementById(
+'menuQty'
+)
+.value =
+1;
+document
+.getElementById(
+'menuLapak'
+)
+.value =
+'';
+}
+/* ================================================================
+CART
+================================================================ */
+function renderCart() {
+const container =
+document.getElementById(
+'cartList'
+);
+const summary =
+document.getElementById(
+'cartSummary'
+);
+if (!APP.cart.length) {
+container.innerHTML =
+emptyStateHtml(
+'Belum ada item.'
+);
+summary.style.display =
+
+'none';
+return;
+}
+container.innerHTML =
+APP.cart.map(function(item, index) {
+return `
+<div class="cart-item">
+<div class="cart-item-top">
+<div>
+<div class="cart-item-name">
+${escapeHtml(
+item.namaItem
+)}
+</div>
+${item.kodeLapak ? `<div class="cart-item-meta">${escapeHtml(item.kodeLapak)}</div>` : ''}
+${item.catatan ? `<div class="cart-item-meta">Catatan: ${escapeHtml(item.catatan)}</div>` : ''}
+</div>
+<button
+type="button"
+class="btn-danger-custom"
+onclick="removeCartItem(${index})"
+>
+<i class="fa-solid fa-trash"></i>
+</button>
+</div>
+<div class="cart-actions">
+
+<button
+type="button"
+class="qty-btn"
+onclick="changeCartQty(${index}, -1)"
+>
+−
+</button>
+<div
+style="
+min-width:42px;
+display:flex;
+align-items:center;
+justify-content:center;
+font-weight:800;
+"
+>
+${item.qty}X
+</div>
+<button
+type="button"
+class="qty-btn"
+onclick="changeCartQty(${index}, 1)"
+>
++
+</button>
+</div>
+</div>
+`;
+}).join('');
+summary.style.display =
+'block';
+/*
+* Harga untuk tampilan kasir.
+* Backend tetap menghitung ulang.
+*/
+let total = 0;
+APP.cart.forEach(function(item) {
+const menuItem =
+
+APP.menu.find(function(menu) {
+return (
+String(
+menu.namaItem ||
+menu.nama ||
+''
+) ===
+String(
+item.namaItem
+)
+);
+});
+const price = item.namaItem === 'EVENT' && item.hargaManual !== undefined
+? Number(item.hargaManual || 0)
+: (menuItem ? Number(menuItem.harga || 0) : 0);
+total +=
+price *
+Number(item.qty || 0);
+});
+document
+.getElementById(
+'cartTotal'
+)
+.textContent =
+'Rp ' +
+formatRupiah(total);
+}
+function changeCartQty(
+index,
+delta
+) {
+if (
+!APP.cart[index]
+) {
+return;
+}
+
+APP.cart[index].qty +=
+delta;
+if (
+APP.cart[index].qty <= 0
+) {
+APP.cart.splice(
+index,
+1
+);
+}
+renderCart();
+}
+function removeCartItem(
+index
+) {
+APP.cart.splice(
+index,
+1
+);
+renderCart();
+}
+/* ================================================================
+PAYMENT
+================================================================ */
+function selectPayment(
+payment
+) {
+APP.selectedPayment =
+payment;
+document
+.querySelectorAll(
+'.payment-btn'
+
+)
+.forEach(function(button) {
+button.classList.toggle(
+'active',
+button.dataset.payment ===
+payment
+);
+});
+const qrisBox =
+document.getElementById(
+'qrisBox'
+);
+qrisBox.style.display =
+payment === 'QRIS'
+? 'block'
+: 'none';
+if (
+payment === 'QRIS'
+) {
+updateQRISImage();
+}
+}
+/* ================================================================
+SAVE SALE
+================================================================ */
+function saveSale() {
+if (
+!APP.activeCustomer
+) {
+showToast(
+'Pilih pelanggan terlebih dahulu.',
+'error'
+);
+return;
+
+}
+if (
+!APP.selectedCategory
+) {
+showToast(
+'Pilih kategori terlebih dahulu.',
+'error'
+);
+return;
+}
+if (
+!APP.cart.length
+) {
+showToast(
+'Tambahkan minimal satu item.',
+'error'
+);
+return;
+}
+if (
+!APP.selectedPayment
+) {
+showToast(
+'Pilih metode pembayaran.',
+'error'
+);
+return;
+}
+/*
+* Validasi frontend tambahan.
+*/
+for (
+let i = 0;
+i < APP.cart.length;
+
+i++
+) {
+if (
+isAreaItemClient(
+APP.cart[i].namaItem
+) &&
+!String(
+APP.cart[i].kodeLapak || ''
+).trim()
+) {
+showToast(
+'Kode lapak wajib diisi untuk ' +
+APP.cart[i].namaItem,
+'error'
+);
+return;
+}
+}
+const button =
+document.getElementById(
+'btnSaveSale'
+);
+setButtonLoading(
+button,
+true,
+'Menyimpan...'
+);
+const payload = {
+idPelanggan:
+APP.activeCustomer.id,
+namaPelanggan:
+APP.activeCustomer.nama,
+kategori:
+APP.selectedCategory,
+metodeBayar:
+APP.selectedPayment,
+status: (document.getElementById('saleStatus') || {}).value || 'SELESAI',
+
+items:
+APP.cart.map(function(item) {
+return {
+namaItem:
+item.namaItem,
+qty:
+Number(item.qty),
+kodeLapak: item.kodeLapak || '',
+catatan: item.catatan || '',
+hargaManual: item.hargaManual
+};
+})
+};
+google.script.run
+.withSuccessHandler(function(result) {
+setButtonLoading(
+button,
+false,
+'<i class="fa-solid fa-print me-2"></i>SIMPAN & CETAK STRUK'
+);
+if (
+!result ||
+!result.success
+) {
+showToast(
+result &&
+result.message
+? result.message
+: 'Gagal menyimpan penjualan.',
+'error'
+);
+return;
+}
+const receiptData =
+result.receiptData;
+
+resetKasir();
+showToast(
+'Penjualan berhasil disimpan.',
+'success'
+);
+/*
+* PRINT HANYA setelah database
+* berhasil.
+*/
+printReceipt(
+receiptData
+);
+})
+.withFailureHandler(function(error) {
+setButtonLoading(
+button,
+false,
+'<i class="fa-solid fa-print me-2"></i>SIMPAN & CETAK STRUK'
+);
+showToast(
+getErrorMessage(error),
+'error'
+);
+})
+.simpanPenjualan(
+payload, APP.token);
+}
+/* ================================================================
+RESET KASIR
+================================================================ */
+function resetKasir() {
+APP.activeCustomer =
+null;
+
+APP.selectedCategory =
+'';
+APP.selectedPayment =
+'';
+APP.cart =
+[];
+renderKasirCustomerSearch();
+renderCart();
+document
+.querySelectorAll(
+'.category-btn'
+)
+.forEach(function(button) {
+button.classList.remove(
+'active'
+);
+});
+document
+.querySelectorAll(
+'.payment-btn'
+)
+.forEach(function(button) {
+button.classList.remove(
+'active'
+);
+});
+document
+.getElementById(
+'qrisBox'
+)
+.style.display =
+'none';
+document
+.getElementById(
+
+'menuItemSelect'
+)
+.value =
+'';
+document
+.getElementById(
+'menuQty'
+)
+.value =
+1;
+document
+.getElementById(
+'menuLapak'
+)
+.value =
+'';
+}
+/* ================================================================
+PELANGGAN
+================================================================ */
+function loadPelanggan(
+keyword
+) {
+const container =
+document.getElementById(
+'pelangganList'
+);
+container.innerHTML =
+'<div class="loading-box">Memuat data...</div>';
+google.script.run
+.withSuccessHandler(function(results) {
+renderPelangganList(
+results || []
+);
+})
+
+.withFailureHandler(function(error) {
+container.innerHTML =
+emptyStateHtml(
+'Gagal memuat pelanggan.'
+);
+console.error(
+'Pelanggan:',
+error
+);
+})
+.searchPelanggan(
+keyword || '', APP.token);
+}
+function renderPelangganList(
+results
+) {
+APP.customerCache = Array.isArray(results) ? results : [];
+const container =
+document.getElementById(
+'pelangganList'
+);
+if (
+!results.length
+) {
+container.innerHTML =
+emptyStateHtml(
+'Belum ada pelanggan.'
+);
+return;
+}
+container.innerHTML =
+results.map(function(customer) {
+return `
+<div class="history-card">
+
+<div class="history-top">
+<div class="history-code">
+${escapeHtml(
+customer.id || '-'
+)}
+</div>
+<div class="history-date">
+${escapeHtml(
+formatDateValue(
+customer.tanggal
+)
+)}
+</div>
+</div>
+<div class="history-name">
+${escapeHtml(
+customer.nama || '-'
+)}
+</div>
+<div class="history-meta">
+HP:
+${escapeHtml(
+customer.noHp || '-'
+)}
+</div>
+<div class="history-meta">
+Produk:
+${escapeHtml(
+customer.jenisProduk || '-'
+)}
+</div>
+<div class="history-actions customer-actions">
+  <button type="button" class="btn-secondary-custom" onclick="openEditCustomer('${escapeAttribute(customer.id || '')}')"><i class="fa-solid fa-pen me-1"></i>Edit</button>
+  <button type="button" class="btn-secondary-custom desktop-only-inline" onclick="openCustomerTracking('${escapeAttribute(customer.id || '')}')"><i class="fa-solid fa-route me-1"></i>Tracking</button>
+</div>
+</div>
+`;
+}).join('');
+}
+/* ================================================================
+RIWAYAT
+================================================================ */
+function getRiwayatDateRange_() {
+  var mode = document.getElementById('riwayatDateShortcut').value || 'ALL';
+  var now = new Date();
+  var start = '';
+  var end = '';
+  function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  if (mode === 'TODAY') { start = iso(now); end = start; }
+  else if (mode === 'THIS_WEEK') { var monday = new Date(now.getFullYear(), now.getMonth(), now.getDate()); var day = monday.getDay(); monday.setDate(monday.getDate() + (day === 0 ? -6 : 1 - day)); var sunday = new Date(monday); sunday.setDate(sunday.getDate() + 6); start = iso(monday); end = iso(sunday); }
+  else if (mode === 'THIS_MONTH') { start = iso(new Date(now.getFullYear(), now.getMonth(), 1)); end = iso(new Date(now.getFullYear(), now.getMonth() + 1, 0)); }
+  else if (mode === 'CUSTOM') { start = document.getElementById('riwayatStartDate').value || ''; end = document.getElementById('riwayatEndDate').value || ''; }
+  return { start: start, end: end };
+}
+function loadRiwayat(keyword) {
+  const container = document.getElementById('riwayatList');
+  container.innerHTML = '<div class="loading-box">Memuat riwayat...</div>';
+  const categoryFilter = document.getElementById('riwayatCategoryFilter') ? document.getElementById('riwayatCategoryFilter').value : 'ALL';
+  const sourceFilter = document.getElementById('riwayatSourceFilter') ? document.getElementById('riwayatSourceFilter').value : 'ALL';
+  const dateRange = getRiwayatDateRange_();
+  google.script.run
+    .withSuccessHandler(function(results) { APP.historyCache = Array.isArray(results) ? results : []; renderRiwayat(APP.historyCache); })
+    .withFailureHandler(function(error) { container.innerHTML = emptyStateHtml('Gagal memuat riwayat.'); console.error('Riwayat:', error); })
+    .getRiwayat(keyword || '', categoryFilter, sourceFilter, dateRange.start, dateRange.end, APP.token);
+}
+function renderRiwayat(results) {
+const container =
+
+document.getElementById('riwayatList');
+if (!Array.isArray(results) || !results.length) {
+container.innerHTML =
+emptyStateHtml(
+'Riwayat tidak ditemukan.'
+);
+return;
+}
+container.innerHTML =
+results.map(function(tx) {
+const items =
+Array.isArray(tx.items)
+? tx.items
+: [];
+const itemHtml =
+items.map(function(item) {
+return `
+<div class="history-item">
+<span>
+${escapeHtml(
+item.namaItem || '-'
+)}
+${
+item.kodeLapak
+? ` (${escapeHtml(
+item.kodeLapak
+)})`
+: ''
+}
+</span>
+<strong>${Number(item.qty || 0)}X</strong>
+${item.catatan ? `<div class="cart-item-meta">Catatan: ${escapeHtml(item.catatan)}</div>` : ''}
+</div>
+`;
+}).join('');
+return `
+
+<div class="history-card">
+<div class="history-top">
+<div class="history-code">
+${escapeHtml(
+tx.kodeStruk || '-'
+)}
+</div>
+<div class="history-date">
+${escapeHtml(
+tx.timestamp ||
+tx.tanggal ||
+'-'
+)}
+</div>
+</div>
+<div class="history-name">
+${escapeHtml(
+tx.nama || '-'
+)}
+</div>
+<div class="history-meta">
+ID:
+${escapeHtml(
+tx.idPelanggan || '-'
+)}
+</div>
+<div class="history-meta">
+HP:
+${escapeHtml(
+tx.noHp || '-'
+)}
+</div>
+<div class="history-meta">
+Kategori:
+${escapeHtml(
+tx.kategori || '-'
+)}
+</div>
+<div class="history-meta">
+Pembayaran:
+${escapeHtml(tx.metodeBayar || '-')}
+</div>
+<div class="history-meta">
+Sumber:
+${escapeHtml(tx.sumberInput === 'IMPORT_KRISNA' ? 'Import Krisna Online' : 'Input Admin')}
+</div>
+<div class="history-items">
+${
+itemHtml ||
+`
+<div
+class="text-muted"
+style="font-size:11px;"
+>
+Tidak ada detail item.
+</div>
+`
+}
+</div>
+<div class="history-meta mt-2">
+Total:
+<strong>
+Rp ${formatRupiah(
+tx.total || 0
+)}
+</strong>
+</div>
+<div class="history-actions">
+<button
+type="button"
+class="btn-secondary-custom"
+onclick="openEditTransaction('${escapeAttribute(
+tx.idPenjualan || ''
+)}')"
+>
+<i class="fa-solid fa-pen me-1"></i>
+Koreksi
+</button>
+<button
+type="button"
+class="btn-secondary-custom"
+onclick="reprintTransaction('${escapeAttribute(
+tx.idPenjualan || ''
+)}')"
+>
+<i class="fa-solid fa-print me-1"></i>
+Cetak
+</button>
+
+<button
+type="button"
+class="btn-danger-custom"
+style="width:100%;"
+onclick="deleteTransaction('${escapeAttribute(
+tx.idPenjualan || ''
+)}')"
+>
+<i class="fa-solid fa-trash me-1"></i>
+Hapus
+</button>
+</div>
+</div>
+`;
+}).join('');
+}
+/* ================================================================
+EDIT TRANSACTION
+================================================================ */
+function openEditTransaction(
+idPenjualan
+) {
+const tx =
+APP.historyCache.find(
+function(item) {
+return String(
+item.idPenjualan
+) ===
+String(
+idPenjualan
+);
+}
+);
+if (!tx) {
+showToast(
+'Data transaksi tidak ditemukan.',
+'error'
+);
+return;
+
+}
+APP.editingTransaction =
+tx;
+document
+.getElementById(
+'editCustomerInfo'
+)
+.innerHTML = `
+<div class="selected-customer-name">
+${escapeHtml(
+tx.nama || '-'
+)}
+</div>
+<div class="selected-customer-meta">
+${escapeHtml(
+tx.idPelanggan || '-'
+)}
+·
+${escapeHtml(
+tx.kodeStruk || '-'
+)}
+</div>
+`;
+document
+.getElementById(
+'editTxCategory'
+)
+.value =
+tx.kategori || 'BATARA';
+document
+.getElementById(
+'editTxPayment'
+)
+.value =
+tx.metodeBayar || 'CASH';
+renderEditItems(
+Array.isArray(tx.items)
+? tx.items
+: []
+
+);
+APP.bootstrap
+.editModal
+.show();
+}
+function renderEditItems(
+items
+) {
+const container =
+document.getElementById(
+'editItemsList'
+);
+if (!items.length) {
+container.innerHTML =
+emptyStateHtml(
+'Belum ada item.'
+);
+return;
+}
+container.innerHTML =
+items.map(function(item, index) {
+return `
+<div
+class="cart-item"
+data-edit-index="${index}"
+>
+<div class="field-label">
+Item
+</div>
+<select
+class="form-select edit-item-name"
+>
+${APP.menu.map(function(menu) {
+const name =
+
+menu.namaItem ||
+menu.nama ||
+'';
+return `
+<option
+value="${escapeAttribute(
+name
+)}"
+${
+name ===
+item.namaItem
+? 'selected'
+: ''
+}
+>
+${escapeHtml(
+name
+)}
+</option>
+`;
+}).join('')}
+</select>
+<div class="row g-2 mt-1">
+<div class="col-6">
+<div class="field-label">
+Qty
+</div>
+<input
+type="number"
+min="1"
+class="form-control edit-item-qty"
+value="${Number(
+item.qty || 1
+)}"
+>
+</div>
+<div class="col-6">
+<div class="field-label">
+Kode Lapak
+
+</div>
+<input
+type="text"
+class="form-control edit-item-lapak"
+value="${escapeAttribute(
+item.kodeLapak || ''
+)}"
+placeholder="Jika diperlukan"
+>
+</div>
+</div>
+<div class="mt-2">
+<div class="field-label">Catatan</div>
+<input type="text" class="form-control edit-item-note" value="${escapeAttribute(item.catatan || '')}" maxlength="100" placeholder="Catatan item (opsional)">
+</div>
+<button
+type="button"
+class="btn-danger-custom mt-2"
+onclick="removeEditItem(${index})"
+>
+<i class="fa-solid fa-trash me-1"></i>
+Hapus Item
+</button>
+</div>
+`;
+}).join('');
+}
+function addEditItem() {
+if (
+!APP.editingTransaction
+) {
+return;
+}
+if (
+!Array.isArray(
+APP.editingTransaction.items
+)
+) {
+APP.editingTransaction.items =
+[];
+
+}
+APP.editingTransaction.items.push({
+namaItem:
+APP.menu.length
+? (
+APP.menu[0].namaItem ||
+APP.menu[0].nama ||
+''
+)
+: '',
+qty:
+1,
+kodeLapak:
+'',
+catatan: ''
+});
+renderEditItems(
+APP.editingTransaction.items
+);
+}
+function removeEditItem(
+index
+) {
+if (
+!APP.editingTransaction ||
+!Array.isArray(
+APP.editingTransaction.items
+)
+) {
+return;
+}
+APP.editingTransaction.items.splice(
+index,
+1
+);
+
+renderEditItems(
+APP.editingTransaction.items
+);
+}
+function collectEditItems() {
+const rows =
+document.querySelectorAll(
+'#editItemsList .cart-item'
+);
+const items = [];
+rows.forEach(function(row) {
+const name =
+row.querySelector(
+'.edit-item-name'
+).value;
+const qty =
+Number(
+row.querySelector(
+'.edit-item-qty'
+).value
+);
+const lapak =
+row.querySelector('.edit-item-lapak').value.trim().toUpperCase();
+const catatan = (row.querySelector('.edit-item-note') || {}).value || '';
+if (
+!name ||
+!Number.isInteger(qty) ||
+qty < 1
+) {
+throw new Error(
+'Item dan qty koreksi tidak valid.'
+);
+
+}
+if (
+isAreaItemClient(
+name
+) &&
+!lapak
+) {
+throw new Error(
+'Kode lapak wajib diisi untuk ' +
+name
+);
+}
+items.push({
+namaItem:
+name,
+qty:
+qty,
+kodeLapak:
+lapak,
+catatan: catatan.trim()
+});
+});
+return items;
+}
+/* ================================================================
+SAVE EDIT
+================================================================ */
+function saveEdit() {
+if (
+!APP.editingTransaction
+) {
+return;
+}
+
+let items;
+try {
+items =
+collectEditItems();
+} catch (error) {
+showToast(
+error.message,
+'error'
+);
+return;
+}
+if (!items.length) {
+showToast(
+'Minimal satu item harus ada.',
+'error'
+);
+return;
+}
+const button =
+document.getElementById(
+'btnSaveEdit'
+);
+setButtonLoading(
+button,
+true,
+'Menyimpan...'
+);
+const payload = {
+idPenjualan:
+APP.editingTransaction.idPenjualan,
+idPelanggan:
+APP.editingTransaction.idPelanggan,
+
+namaPelanggan:
+APP.editingTransaction.nama,
+kategori:
+document
+.getElementById(
+'editTxCategory'
+)
+.value,
+metodeBayar:
+document
+.getElementById(
+'editTxPayment'
+)
+.value,
+items:
+items
+};
+google.script.run
+.withSuccessHandler(function(result) {
+setButtonLoading(
+button,
+false,
+'Simpan Koreksi'
+);
+if (
+!result ||
+!result.success
+) {
+showToast(
+result &&
+result.message
+? result.message
+: 'Gagal mengoreksi transaksi.',
+'error'
+);
+return;
+}
+
+APP.bootstrap
+.editModal
+.hide();
+showToast(
+'Transaksi berhasil dikoreksi.',
+'success'
+);
+loadRiwayat(
+document
+.getElementById(
+'riwayatSearch'
+)
+.value
+);
+/*
+* Reprint dengan KODE STRUK LAMA.
+*/
+if (
+result.receiptData
+) {
+printReceipt(
+result.receiptData
+);
+}
+})
+.withFailureHandler(function(error) {
+setButtonLoading(
+button,
+false,
+'Simpan Koreksi'
+);
+showToast(
+getErrorMessage(error),
+'error'
+);
+})
+
+.updatePenjualan(
+payload, APP.token);
+}
+/* ================================================================
+DELETE TRANSACTION
+================================================================ */
+function deleteTransaction(
+idPenjualan
+) {
+const tx =
+APP.historyCache.find(
+function(item) {
+return String(
+item.idPenjualan
+) ===
+String(
+idPenjualan
+);
+}
+);
+if (!tx) {
+showToast(
+'Data transaksi tidak ditemukan.',
+'error'
+);
+return;
+}
+const confirmed =
+confirm(
+'Hapus transaksi ' +
+(tx.kodeStruk || '') +
+'?\n\nData penjualan dan detailnya akan dihapus.'
+);
+if (!confirmed) {
+return;
+
+}
+google.script.run
+.withSuccessHandler(function(result) {
+if (
+!result ||
+!result.success
+) {
+showToast(
+result &&
+result.message
+? result.message
+: 'Gagal menghapus transaksi.',
+'error'
+);
+return;
+}
+showToast(
+'Transaksi berhasil dihapus.',
+'success'
+);
+loadRiwayat(
+document
+.getElementById(
+'riwayatSearch'
+)
+.value
+);
+loadDashboardData();
+})
+.withFailureHandler(function(error) {
+showToast(
+getErrorMessage(error),
+'error'
+);
+})
+
+.deletePenjualan(
+idPenjualan, APP.token);
+}
+/* ================================================================
+REPRINT
+================================================================ */
+function reprintTransaction(
+idPenjualan
+) {
+const tx =
+APP.historyCache.find(
+function(item) {
+return String(
+item.idPenjualan
+) ===
+String(
+idPenjualan
+);
+}
+);
+if (!tx) {
+showToast(
+'Data transaksi tidak ditemukan.',
+'error'
+);
+return;
+}
+const receiptData = {
+kodeStruk:
+tx.kodeStruk,
+tanggalStr:
+tx.timestamp,
+idPelanggan:
+
+tx.idPelanggan,
+namaPelanggan:
+tx.nama,
+kategori:
+tx.kategori,
+metodeBayar:
+tx.metodeBayar,
+status:
+tx.status,
+items:
+Array.isArray(
+tx.items
+)
+? tx.items.map(function(item) {
+return {
+namaItem:
+item.namaItem,
+kodeLapak:
+item.kodeLapak,
+qty:
+item.qty,
+catatan:
+item.catatan || ''
+};
+})
+: []
+};
+printReceipt(
+receiptData
+);
+}
+/* ================================================================
+PRINTER - CLEANter VERSI LAMA
+================================================================ */
+/*
+* JANGAN GANTI ENDPOINT INI.
+*
+* Cleanter lama:
+*
+
+* GET http://localhost:9100/health
+* POST http://localhost:9100/print
+*/
+async function checkPrinter(
+showAlert
+) {
+const controller =
+new AbortController();
+const timer =
+setTimeout(
+function() {
+controller.abort();
+},
+PRINTER_CONFIG.healthTimeout
+);
+try {
+const response =
+await fetch(
+PRINTER_CONFIG.healthUrl,
+{
+method: 'GET',
+signal: controller.signal
+}
+);
+const data =
+await response
+.json()
+.catch(
+function() {
+return {};
+}
+);
+const connected =
+!!(
+data.printer &&
+data.printer.connected
+);
+
+setPrinterStatus(
+connected
+);
+if (
+!connected &&
+showAlert
+) {
+showToast(
+'Printer belum terhubung.',
+'error'
+);
+}
+return connected;
+} catch (error) {
+setPrinterStatus(
+false
+);
+if (showAlert) {
+showToast(
+'Cleanter tidak dapat dihubungi.',
+'error'
+);
+}
+return false;
+} finally {
+clearTimeout(
+timer
+);
+}
+}
+/* ================================================================
+PRINTER STATUS
+
+================================================================ */
+function setPrinterStatus(
+connected
+) {
+const dot =
+document.getElementById(
+'connectionDot'
+);
+if (!dot) {
+return;
+}
+dot.classList.remove(
+'online',
+'offline'
+);
+dot.classList.add(
+connected
+? 'online'
+: 'offline'
+);
+}
+/* ================================================================
+SEND TO PRINTER
+================================================================ */
+async function sendToPrinter(
+data
+) {
+const controller =
+new AbortController();
+const timer =
+setTimeout(
+function() {
+controller.abort();
+},
+PRINTER_CONFIG.printTimeout
+
+);
+try {
+const response =
+await fetch(
+PRINTER_CONFIG.printUrl,
+{
+method: 'POST',
+headers: {
+'Content-Type':
+'application/json'
+},
+/*
+* FORMAT LAMA CLEANter.
+*
+* Jangan diganti.
+*/
+body:
+JSON.stringify(
+buildPrintData(
+data
+)
+),
+signal:
+controller.signal
+}
+);
+const result =
+await response
+.json()
+.catch(
+function() {
+return {};
+}
+);
+if (!response.ok) {
+throw new Error(
+result.message ||
+result.error ||
+'Printer bridge error'
+
+);
+}
+return result;
+} finally {
+clearTimeout(
+timer
+);
+}
+}
+/* ================================================================
+PRINT RECEIPT
+================================================================ */
+async function printReceipt(
+receipt
+) {
+if (!receipt) {
+showToast(
+'Data struk tidak tersedia.',
+'error'
+);
+return;
+}
+/*
+* Health check hanya untuk memberikan
+* pesan error yang jelas.
+*/
+const printerReady =
+await checkPrinter(
+false
+);
+if (!printerReady) {
+showToast(
+
+'Data tersimpan, tetapi Cleanter / printer belum terhubung.',
+'error'
+);
+console.error(
+'PRINT ERROR: Printer tidak terhubung.'
+);
+return;
+}
+try {
+const result =
+await sendToPrinter(
+receipt
+);
+/*
+* Cleanter lama biasanya:
+*
+* {
+* status: "printed"
+* }
+*/
+if (
+result &&
+result.status &&
+result.status !== 'printed'
+) {
+throw new Error(
+result.message ||
+result.error ||
+'Printer tidak mencetak.'
+);
+}
+showToast(
+'Struk berhasil dikirim ke printer.',
+'success'
+);
+} catch (error) {
+/*
+
+* DATABASE SUDAH TERSIMPAN.
+*
+* Jangan tampilkan sebagai
+* transaksi gagal.
+*/
+console.error(
+'PRINT ERROR:',
+error
+);
+showToast(
+'Data tersimpan, tetapi struk gagal dicetak.',
+'error'
+);
+}
+}
+/* ================================================================
+BUILD PRINT DATA
+================================================================ */
+function buildPrintData(data) {
+  data = data || {};
+  const content = [];
+  // Layout konservatif 32 kolom untuk struk thermal kecil.
+  const width = 32;
+
+  function clean(value) {
+    return String(value == null ? '' : value)
+      .replace(/[\x00-\x1f\x7f]/g, ' ')
+      .replace(/\s+/g, ' ').trim();
+  }
+
+  function wrap(value, columns) {
+    let text = clean(value);
+    const lines = [];
+    while (text.length > columns) {
+      let split = text.lastIndexOf(' ', columns);
+      if (split < 1) split = columns;
+      lines.push(text.slice(0, split));
+      text = text.slice(split).trim();
+    }
+    if (text) lines.push(text);
+    return lines.length ? lines : [''];
+  }
+
+  function text(value, options) {
+    wrap(value, width).forEach(function(line) {
+      content.push(Object.assign({ type: 'text', text: line }, options || {}));
+    });
+  }
+
+  function divider() {
+    content.push({ type: 'text', text: '--------------------------------', size: 'small' });
+  }
+
+  text('PPM AKSES', { align: 'center', bold: true, size: 'large' });
+  
+  text('No : ' + (clean(data.kodeStruk) || '-'));
+  text('Tanggal : ' + (clean(data.tanggalStr || data.tglJam || data.timestamp || data.tanggal) || '-'), { bold: true, size: 'large' });
+  divider();
+  text('Nama  : ' + (clean(data.namaPelanggan || data.nama) || '-'));
+  text('Kategori : ' + (clean(data.kategori || data.status) || '-'));
+  text('Status : ' + (clean(data.status) || 'SELESAI'));
+  divider();
+  content.push({ type: 'row', left: 'ITEM', right: 'QTY', bold: true });
+  divider();
+
+  const items = Array.isArray(data.items) ? data.items : [];
+  if (items.length) {
+    // Cetak setiap baris transaksi, termasuk item dengan kode lapak.
+    // Tidak ada pengelompokan yang membuang nama atau jumlah item.
+    items.forEach(function(item, index) {
+      item = item || {};
+      const name = clean(item.namaItem || item.nama) || 'Item tanpa nama';
+      const qtyValue = Number(item.qty);
+      const qty = Number.isFinite(qtyValue) && qtyValue > 0 ? String(qtyValue) + 'x' : '?';
+      const nameWidth = Math.max(1, width - qty.length - 2);
+      const lines = wrap(name, nameWidth);
+      lines.forEach(function(line, lineIndex) {
+        if (lineIndex === 0) {
+          content.push({ type: 'row', left: line, right: qty });
+        } else {
+          text(line);
+        }
+      });
+      const lapak = clean(item.kodeLapak).toUpperCase();
+      if (lapak) text( lapak, { bold: true, size: 'large' });
+      if (clean(item.catatan)) text('Catatan: ' + clean(item.catatan));
+      if (index < items.length - 1) content.push({ type: 'feed', lines: 1 });
+    });
+  } else if (clean(data.detail)) {
+    // Data lama berbentuk teks: bungkus seluruh detail tanpa memotongnya.
+    text(data.detail);
+  } else {
+    text('Detail item tidak tersedia');
+  }
+
+  divider();
+  content.push({ type: 'feed', lines: 2 });
+  return { cut: true, content: content };
+}
+
+/* ================================================================
+TEST PRINTER
+================================================================ */
+async function testPrinter() {
+
+showToast(
+'Menguji printer...',
+'success'
+);
+const testData = {
+kodeStruk:
+'TEST-PPM-AKSES',
+tanggalStr:
+new Date()
+.toLocaleString(
+'id-ID'
+),
+idPelanggan:
+'TEST',
+namaPelanggan:
+'TEST PRINTER',
+kategori:
+'TEST',
+items: [
+{ namaItem: 'OPP', kodeLapak: 'E07', qty: 1 },
+{ namaItem: 'OPR', kodeLapak: 'F24', qty: 2 },
+{ namaItem: 'TENDA', kodeLapak: 'E07', qty: 1 },
+{ namaItem: 'TENDA PROMO', kodeLapak: 'F24', qty: 2 },
+{ namaItem: 'MEJA', kodeLapak: '', qty: 2 },
+{ namaItem: 'FLAYERING', kodeLapak: '', qty: 1 },
+{ namaItem: 'EVENT', kodeLapak: '', qty: 1 }
+]
+};
+const printerReady =
+await checkPrinter(
+false
+);
+if (!printerReady) {
+showToast(
+'Cleanter / printer belum terhubung.',
+'error'
+);
+return;
+}
+try {
+const result =
+await sendToPrinter(
+testData
+);
+console.log(
+'TEST PRINT RESULT:',
+result
+);
+showToast(
+'Test print berhasil dikirim.',
+'success'
+);
+
+} catch (error) {
+console.error(
+'TEST PRINT ERROR:',
+error
+);
+showToast(
+'Test print gagal: ' +
+getErrorMessage(error),
+'error'
+);
+}
+}
+/* ================================================================
+LAPORAN
+================================================================ */
+function setDefaultReportDates() {
+const today =
+new Date();
+const start =
+new Date(
+today
+);
+start.setDate(
+start.getDate() -
+6
+);
+document
+.getElementById(
+'reportStart'
+)
+.value =
+dateInputValue(
+start
+);
+document
+
+.getElementById(
+'reportEnd'
+)
+.value =
+dateInputValue(
+today
+);
+}
+function loadReport() {
+const start =
+document
+.getElementById(
+'reportStart'
+)
+.value;
+const end =
+document
+.getElementById(
+'reportEnd'
+)
+.value;
+const category = document.getElementById('reportCategory').value;
+const itemFilter = document.getElementById('reportItemFilter').value;
+if (
+!start ||
+!end
+) {
+showToast(
+'Tanggal laporan wajib diisi.',
+'error'
+);
+return;
+}
+if (
+start > end
+
+) {
+showToast(
+'Tanggal mulai tidak boleh melebihi tanggal akhir.',
+'error'
+);
+return;
+}
+const button =
+document.getElementById(
+'btnLoadReport'
+);
+setButtonLoading(
+button,
+true,
+'Memuat...'
+);
+google.script.run
+.withSuccessHandler(function(data) {
+setButtonLoading(
+button,
+false,
+'<i class="fa-solid fa-chart-column me-2"></i>Tampilkan Laporan'
+);
+APP.reportData =
+data || {};
+renderReport(
+APP.reportData
+);
+document
+.getElementById(
+'btnDownloadReport'
+)
+.disabled =
+false;
+
+})
+.withFailureHandler(function(error) {
+setButtonLoading(
+button,
+false,
+'<i class="fa-solid fa-chart-column me-2"></i>Tampilkan Laporan'
+);
+showToast(
+getErrorMessage(error),
+'error'
+);
+})
+.getLaporan(
+start,
+end,
+category,
+itemFilter, APP.token);
+}
+function renderReport(data) {
+  data=data||{};
+  var result=document.getElementById('reportResult'); result.style.display='block';
+  document.getElementById('reportTotal').textContent='Rp '+formatRupiah(data.totalOmzet||0);
+  document.getElementById('reportCount').textContent=data.totalTransaksi||0;
+  var qtyEl=document.getElementById('reportQty'); if(qtyEl) qtyEl.textContent=data.totalQty||0;
+  var container=document.getElementById('reportDetail'), details=Array.isArray(data.items)?data.items:[];
+  if(!details.length){container.innerHTML=emptyStateHtml('Tidak ada data pada periode/filter tersebut.');return;}
+  container.innerHTML=details.map(function(item){
+    var itemHtml=(item.items||[]).map(function(x){return `<div class="history-item"><span>${escapeHtml(x.namaItem||'-')}${x.kodeLapak?' ('+escapeHtml(x.kodeLapak)+')':''}${x.catatan?`<div class="cart-item-meta">Catatan: ${escapeHtml(x.catatan)}</div>`:''}</span><strong>${Number(x.qty||0)}X</strong></div>`;}).join('');
+    return `<div class="history-card"><div class="history-top"><div class="history-code">${escapeHtml(item.kodeStruk||'-')}</div><div class="history-date">${escapeHtml(item.tanggal||'-')}</div></div><div class="history-name">${escapeHtml(item.nama||'-')}</div><div class="history-meta">ID: ${escapeHtml(item.idPelanggan||'-')}</div><div class="history-meta">Kategori: ${escapeHtml(item.kategori||'-')}</div><div class="history-meta">Pembayaran: ${escapeHtml(item.metodeBayar||'-')}</div><div class="history-items">${itemHtml||'<div class="text-muted">Tidak ada detail item.</div>'}</div><div class="history-meta mt-2"><strong>Total: Rp ${formatRupiah(item.total||0)}</strong></div></div>`;
+  }).join('');
+}
+/* ================================================================
+DOWNLOAD REPORT PDF
+================================================================ */
+function downloadReportPDF() {
+const start =
+document
+.getElementById(
+'reportStart'
+)
+.value;
+const end =
+document
+.getElementById(
+'reportEnd'
+)
+.value;
+const category = document.getElementById('reportCategory').value;
+const itemFilter = document.getElementById('reportItemFilter').value;
+const button =
+document.getElementById(
+'btnDownloadReport'
+);
+button.disabled =
+true;
+button.innerHTML =
+
+'<span class="spinner-small" style="border-top-color:#2563eb;border-color:#dbeafe;"></span>Menyiapkan PDF...';
+google.script.run
+.withSuccessHandler(function(result) {
+button.disabled =
+false;
+button.innerHTML =
+'<i class="fa-solid fa-file-pdf me-2"></i>Download PDF';
+if (
+!result ||
+!result.success
+) {
+showToast(
+result &&
+result.message
+? result.message
+: 'PDF gagal dibuat.',
+'error'
+);
+return;
+}
+downloadBase64PDF(
+result.base64 ||
+result.data ||
+'',
+result.filename ||
+'Laporan-PPM-AKSES.pdf'
+);
+showToast(
+'PDF berhasil dibuat.',
+'success'
+);
+})
+.withFailureHandler(function(error) {
+button.disabled =
+
+false;
+button.innerHTML =
+'<i class="fa-solid fa-file-pdf me-2"></i>Download PDF';
+showToast(
+getErrorMessage(error),
+'error'
+);
+})
+.generatePDF(
+start,
+end,
+category,
+itemFilter, APP.token);
+}
+/* ================================================================
+PDF BASE64
+================================================================ */
+function downloadBase64PDF(
+base64,
+filename
+) {
+if (!base64) {
+throw new Error(
+'Data PDF kosong.'
+);
+}
+const byteCharacters =
+atob(
+base64
+);
+const byteNumbers =
+new Array(
+byteCharacters.length
+);
+
+for (
+let i = 0;
+i < byteCharacters.length;
+i++
+) {
+byteNumbers[i] =
+byteCharacters.charCodeAt(
+i
+);
+}
+const byteArray =
+new Uint8Array(
+byteNumbers
+);
+const blob =
+new Blob(
+[byteArray],
+{
+type:
+'application/pdf'
+}
+);
+const url =
+URL.createObjectURL(
+blob
+);
+const a =
+document.createElement(
+'a'
+);
+a.href =
+url;
+a.download =
+filename;
+document
+.body
+.appendChild(
+a
+
+);
+a.click();
+a.remove();
+setTimeout(
+function() {
+URL.revokeObjectURL(
+url
+);
+},
+1000
+);
+}
+/* ================================================================
+UTILITIES
+================================================================ */
+function debounce(
+key,
+callback,
+delay
+) {
+clearTimeout(
+APP.searchTimers[key]
+);
+APP.searchTimers[key] =
+setTimeout(
+callback,
+delay
+);
+}
+function formatRupiah(
+number
+) {
+number =
+
+Number(
+number
+) || 0;
+return Math.round(
+number
+)
+.toString()
+.replace(
+/\B(?=(\d{3})+(?!\d))/g,
+'.'
+);
+}
+function formatDateValue(
+value
+) {
+if (!value) {
+return '-';
+}
+const date =
+new Date(
+value
+);
+if (
+isNaN(
+date.getTime()
+)
+) {
+return String(
+value
+);
+}
+return date.toLocaleString(
+'id-ID',
+{
+day:
+'2-digit',
+month:
+
+'2-digit',
+year:
+'numeric',
+hour:
+'2-digit',
+minute:
+'2-digit'
+}
+);
+}
+function dateInputValue(
+date
+) {
+const y =
+date.getFullYear();
+const m =
+String(
+date.getMonth() + 1
+)
+.padStart(
+2,
+'0'
+);
+const d =
+String(
+date.getDate()
+)
+.padStart(
+2,
+'0'
+);
+return (
+y +
+'-' +
+m +
+'-' +
+d
+);
+
+}
+function safeReceipt(
+text
+) {
+return String(
+text == null
+? ''
+: text
+).trim();
+}
+function truncateReceipt(
+text,
+max
+) {
+text =
+String(
+text || ''
+);
+if (
+text.length <= max
+) {
+return text;
+}
+return (
+text.substring(
+0,
+max - 1
+) +
+'…'
+);
+}
+function escapeHtml(
+value
+) {
+return String(
+
+value == null
+? ''
+: value
+)
+.replace(
+/&/g,
+'&amp;'
+)
+.replace(
+/</g,
+'&lt;'
+)
+.replace(
+/>/g,
+'&gt;'
+)
+.replace(
+/"/g,
+'&quot;'
+)
+.replace(
+/'/g,
+'&#039;'
+);
+}
+function escapeAttribute(
+value
+) {
+return escapeHtml(
+value
+);
+}
+function emptyStateHtml(
+message
+) {
+return `
+<div class="empty-box">
+<i
+class="fa-solid fa-inbox mb-2"
+style="font-size:22px;"
+></i>
+<div>
+${escapeHtml(
+message
+
+)}
+</div>
+</div>
+`;
+}
+function getErrorMessage(
+error
+) {
+if (!error) {
+return 'Terjadi kesalahan.';
+}
+if (
+typeof error ===
+'string'
+) {
+return error;
+}
+return (
+error.message ||
+error.toString() ||
+'Terjadi kesalahan.'
+);
+}
+/* ================================================================
+BUTTON LOADING
+================================================================ */
+function setButtonLoading(
+button,
+loading,
+text
+) {
+if (!button) {
+return;
+}
+
+if (loading) {
+button.disabled =
+true;
+button.dataset.originalHtml =
+button.innerHTML;
+button.innerHTML =
+'<span class="spinner-small"></span>' +
+escapeHtml(
+text
+);
+} else {
+button.disabled =
+false;
+if (
+button.dataset.originalHtml
+) {
+button.innerHTML =
+button.dataset.originalHtml;
+delete button.dataset
+.originalHtml;
+} else {
+button.innerHTML =
+text;
+}
+}
+}
+/* ================================================================
+TOAST
+================================================================ */
+function showToast(
+message,
+type
+) {
+
+const container =
+document.getElementById(
+'toastContainer'
+);
+const toast =
+document.createElement(
+'div'
+);
+toast.className =
+'toast-custom ' +
+(
+type === 'success'
+? 'success'
+: type === 'error'
+? 'error'
+: ''
+);
+toast.textContent =
+message;
+container.appendChild(
+toast
+);
+setTimeout(
+function() {
+toast.style.opacity =
+'0';
+toast.style.transition =
+'.2s';
+setTimeout(
+function() {
+toast.remove();
+},
+220
+);
+},
+
+3000
+);
+}
+/* ================================================================
+END
+================================================================ */
+</script>

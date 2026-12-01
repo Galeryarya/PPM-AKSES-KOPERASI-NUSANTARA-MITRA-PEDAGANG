@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport"
+content="width=device-width, initial-scale=1, maximum-scale=1,
+user-scalable=no">
+<title>PPM AKSES</title>
+<!-- Bootstrap -->
+<link
+href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+rel="stylesheet"
+>
+<!-- Font Awesome -->
+<link
+href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
+rel="stylesheet"
+>
+<?!= include_('Styles'); ?>
+</head>
+<body>
+<!-- ============================================================
+LOGIN
+============================================================ -->
+<div id="loginView">
+<div class="login-card">
+<div class="brand-box">
+<div class="brand-logo">
+<i class="fa-solid fa-store"></i>
+</div>
+<div class="brand-title">
+PPM AKSES
+</div>
+<div class="brand-subtitle">
+Sistem Administrasi PPM
+</div>
+</div>
+<form id="loginForm">
+<div class="mb-3">
+<div class="login-label">Username</div>
+<input
+type="text"
+id="loginUsername"
+class="login-input"
+placeholder="Masukkan username"
+autocomplete="username"
+required
+>
+</div>
+<div class="mb-3">
+<div class="login-label">Password</div>
+<input
+type="password"
+id="loginPassword"
+
+class="login-input"
+placeholder="Masukkan password"
+autocomplete="current-password"
+required
+>
+</div>
+<button
+type="submit"
+id="loginButton"
+class="btn-login"
+>
+Masuk
+</button>
+</form>
+<div
+id="loginError"
+class="text-danger text-center mt-3"
+style="display:none;font-size:12px;"
+></div>
+</div>
+</div>
+<!-- ============================================================
+MAIN APP
+============================================================ -->
+<div id="mainView">
+<!-- DESKTOP NAVIGATION: tampil hanya pada layar desktop -->
+<aside id="desktopNav" class="desktop-nav" aria-label="Navigasi desktop">
+  <div class="desktop-nav-brand"><div class="header-logo"><i class="fa-solid fa-store"></i></div><div><div class="header-title">PPM AKSES</div><div class="header-subtitle">Administrasi</div></div></div>
+  <div class="desktop-nav-label">MENU UTAMA</div>
+  <button type="button" class="desktop-nav-btn active" data-page="Dashboard"><i class="fa-solid fa-house"></i><span>Dashboard</span></button>
+  <button type="button" class="desktop-nav-btn" data-page="Kasir"><i class="fa-solid fa-cash-register"></i><span>Kasir</span></button>
+  <button type="button" class="desktop-nav-btn" data-page="Pelanggan"><i class="fa-solid fa-users"></i><span>Pelanggan</span></button>
+  <button type="button" class="desktop-nav-btn" data-page="Riwayat"><i class="fa-solid fa-clock-rotate-left"></i><span>Riwayat</span></button>
+  <button type="button" class="desktop-nav-btn" data-page="Laporan"><i class="fa-solid fa-chart-column"></i><span>Laporan</span></button>
+  <div class="desktop-nav-label mt-3">ADMINISTRASI</div>
+  <button type="button" class="desktop-nav-btn" data-page="ImportExcel"><i class="fa-solid fa-file-excel"></i><span>Import Excel</span></button>
+  <button type="button" class="desktop-nav-btn" data-page="Tracking"><i class="fa-solid fa-route"></i><span>Tracking Pelanggan</span></button>
+  <div class="desktop-nav-bottom"><span class="connection-dot online"></span> Sistem PPM AKSES</div>
+</aside>
+<!-- HEADER -->
+<header class="app-header">
+<div class="header-inner">
+<div class="header-brand">
+<div class="header-logo">
+<i class="fa-solid fa-store"></i>
+</div>
+<div>
+<div class="header-title">PPM AKSES</div>
+<div class="header-subtitle">
+Administrasi
+</div>
+</div>
+
+</div>
+<div>
+<span
+id="connectionDot"
+class="connection-dot"
+></span>
+</div>
+</div>
+</header>
+<div class="app-container">
+<!-- ======================================================
+DASHBOARD
+====================================================== -->
+<section
+id="pageDashboard"
+class="page active"
+>
+<div class="page-title">
+Dashboard
+</div>
+<div class="page-subtitle">
+Ringkasan aktivitas PPM AKSES
+</div>
+<div class="stats-grid">
+<div class="stat-card">
+<div class="stat-icon">
+<i class="fa-solid fa-money-bill-wave"></i>
+</div>
+<div class="stat-label">
+Omzet Minggu Ini
+</div>
+<div
+id="dashboardOmzet"
+class="stat-value"
+>
+Rp 0
+</div>
+
+</div>
+<div class="stat-card">
+<div class="stat-icon">
+<i class="fa-solid fa-receipt"></i>
+</div>
+<div class="stat-label">
+Input Minggu Ini
+</div>
+<div
+id="dashboardInput"
+class="stat-value"
+>
+0
+</div>
+</div>
+<div class="stat-card">
+<div class="stat-icon">
+<i class="fa-solid fa-users"></i>
+</div>
+<div class="stat-label">
+Total Pelanggan
+</div>
+<div
+id="dashboardPelanggan"
+class="stat-value"
+>
+0
+</div>
+</div>
+<div class="stat-card">
+<div class="stat-icon">
+<i class="fa-solid fa-circle-check"></i>
+</div>
+<div class="stat-label">
+Status
+</div>
+<div class="stat-value">
+Aktif
+</div>
+</div>
+
+</div>
+<!-- QUICK CUSTOMER SEARCH -->
+<div class="card-box">
+<div class="card-title">
+<i class="fa-solid fa-magnifying-glass me-1"></i>
+Cari Pelanggan
+</div>
+<div class="search-wrapper">
+<i class="fa-solid fa-search"></i>
+<input
+type="text"
+id="dashboardCustomerSearch"
+class="form-control"
+placeholder="Cari nama / ID / nomor HP..."
+autocomplete="off"
+>
+</div>
+<div id="dashboardCustomerResults"></div>
+</div>
+<!-- RECENT -->
+<div class="card-box">
+<div class="card-title">
+Aktivitas Terbaru
+</div>
+<div id="dashboardActivity">
+<div class="loading-box">
+Memuat data...
+</div>
+</div>
+</div>
+<button
+type="button"
+id="logoutButton"
+
+class="btn-secondary-custom w-100"
+>
+<i class="fa-solid fa-right-from-bracket me-2"></i>
+Keluar
+</button>
+</section>
+<!-- ======================================================
+KASIR
+====================================================== -->
+<section
+id="pageKasir"
+class="page"
+>
+<div class="page-title">
+Kasir
+</div>
+<div class="page-subtitle">
+Input penjualan
+</div>
+<!-- CUSTOMER -->
+<div class="card-box">
+<div class="card-title">
+1. Pelanggan
+</div>
+<div id="kasirSelectedCustomer"></div>
+<div id="kasirCustomerSearchBox">
+<div class="search-wrapper">
+<i class="fa-solid fa-search"></i>
+<input
+type="text"
+id="kasirCustomerSearch"
+class="form-control"
+placeholder="Cari nama / ID / nomor HP..."
+autocomplete="off"
+>
+
+</div>
+<div id="kasirCustomerResults"></div>
+</div>
+<button
+type="button"
+id="btnTambahCustomerKasir"
+class="btn-secondary-custom w-100 mt-2"
+>
+<i class="fa-solid fa-user-plus me-2"></i>
+Tambah Pelanggan
+</button>
+</div>
+<!-- CATEGORY -->
+<div class="card-box">
+<div class="card-title">
+2. Kategori
+</div>
+<div class="category-grid">
+<button
+type="button"
+class="category-btn"
+data-category="BATARA"
+>
+BATARA
+</button>
+<button
+type="button"
+class="category-btn"
+data-category="KRISNA"
+>
+KRISNA
+</button>
+<button
+type="button"
+class="category-btn"
+data-category="BIMA"
+>
+BIMA
+
+</button>
+</div>
+</div>
+<!-- MENU -->
+<div class="card-box">
+<div class="card-title">
+3. Pilih Item
+</div>
+<div class="mb-3">
+<div class="field-label">
+Item
+</div>
+<div class="menu-row">
+<select
+id="menuItemSelect"
+class="form-select"
+>
+<option value="">
+Pilih item
+</option>
+</select>
+<input
+type="number"
+id="menuQty"
+class="form-control"
+value="1"
+min="1"
+step="1"
+>
+<button
+type="button"
+id="btnAddItem"
+class="btn-add-item"
+>
+<i class="fa-solid fa-plus"></i>
+</button>
+</div>
+
+</div>
+<div id="areaCodeBox" style="display:none;">
+<div class="field-label">
+NOMOR
+</div>
+<input
+type="text"
+id="menuLapak"
+class="form-control"
+placeholder="Contoh: A01 / E07"
+maxlength="20"
+>
+<div
+class="text-muted mt-1"
+style="font-size:10px;"
+>
+Wajib untuk item OPP, OPR, OPK, TENDA, TENDA PROMO, MEJA, dan EVENT.
+</div>
+<div class="mt-2" id="eventPriceBox" style="display:none;">
+<div class="field-label">HARGA EVENT</div>
+<input type="number" id="menuHarga" class="form-control" min="0" placeholder="Masukkan harga event">
+</div>
+<div class="mt-2">
+<div class="field-label">CATATAN PESANAN</div>
+<input type="text" id="menuCatatan" class="form-control" maxlength="100" placeholder="Catatan item (opsional)">
+</div>
+</div>
+</div>
+<!-- CART -->
+<div class="card-box">
+<div class="card-title">
+Daftar Item
+</div>
+<div id="cartList">
+<div class="empty-box">
+Belum ada item.
+</div>
+</div>
+<div
+id="cartSummary"
+style="display:none;"
+>
+<hr>
+<div class="d-flex justify-content-between align-items-center">
+
+<span
+class="text-muted"
+style="font-size:12px;"
+>
+Total
+</span>
+<span
+id="cartTotal"
+class="cart-total"
+>
+Rp 0
+</span>
+</div>
+</div>
+</div>
+<!-- PAYMENT -->
+<div class="card-box">
+<div class="card-title">
+4. Metode Pembayaran
+</div>
+<div class="payment-grid">
+<button
+type="button"
+class="payment-btn"
+data-payment="CASH"
+>
+<i class="fa-solid fa-money-bill me-1"></i>
+CASH
+</button>
+<button
+type="button"
+class="payment-btn"
+data-payment="QRIS"
+>
+<i class="fa-solid fa-qrcode me-1"></i>
+QRIS
+</button>
+</div>
+<div class="mt-3">
+<div class="field-label">STATUS PEMBAYARAN</div>
+<select id="saleStatus" class="form-select">
+<option value="SELESAI">SELESAI — sudah bayar</option>
+<option value="PENDING">PENDING — belum bayar, masuk tagihan</option>
+</select>
+</div>
+
+<div id="qrisBox">
+<div
+class="text-muted mb-2"
+style="font-size:11px;"
+>
+Scan QRIS untuk pembayaran
+</div>
+<img
+id="qrisImage"
+src=""
+alt="QRIS"
+>
+</div>
+</div>
+<button
+type="button"
+id="btnSaveSale"
+class="btn-primary-custom w-100"
+>
+<i class="fa-solid fa-print me-2"></i>
+SIMPAN & CETAK STRUK
+</button>
+</section>
+<!-- ======================================================
+PELANGGAN
+====================================================== -->
+<section
+id="pagePelanggan"
+class="page"
+>
+<div class="page-title">
+Pelanggan
+</div>
+<div class="page-subtitle">
+Database pelanggan
+</div>
+<div class="card-box">
+
+<div class="search-wrapper">
+<i class="fa-solid fa-search"></i>
+<input
+type="text"
+id="pelangganSearch"
+class="form-control"
+placeholder="Cari nama / ID / nomor HP..."
+autocomplete="off"
+>
+</div>
+</div>
+<div id="pelangganList">
+<div class="loading-box">
+Memuat data...
+</div>
+</div>
+</section>
+<!-- ======================================================
+RIWAYAT
+====================================================== -->
+<section
+id="pageRiwayat"
+class="page"
+>
+<div class="page-title">
+Riwayat
+</div>
+<div class="page-subtitle">
+Riwayat penjualan
+</div>
+<div class="card-box">
+<div class="search-wrapper mb-3">
+<i class="fa-solid fa-search"></i>
+<input type="text" id="riwayatSearch" class="form-control" placeholder="Cari struk / nama / ID / nomor HP..." autocomplete="off">
+</div>
+<div class="row g-2">
+  <div class="col-6">
+    <label class="field-label" for="riwayatCategoryFilter">Kategori</label>
+    <select id="riwayatCategoryFilter" class="form-select">
+      <option value="ALL">Semua kategori</option>
+      <option value="BATARA">BATARA</option>
+      <option value="KRISNA">KRISNA</option>
+      <option value="BIMA">BIMA</option>
+    </select>
+  </div>
+  <div class="col-6">
+    <label class="field-label" for="riwayatSourceFilter">Sumber input</label>
+    <select id="riwayatSourceFilter" class="form-select">
+      <option value="ALL">Semua sumber</option>
+      <option value="ADMIN">Input Admin</option>
+      <option value="IMPORT_KRISNA">Import Krisna Online</option>
+    </select>
+  </div>
+</div>
+<div class="mt-3">
+  <label class="field-label" for="riwayatDateShortcut">Filter tanggal cepat</label>
+  <select id="riwayatDateShortcut" class="form-select">
+    <option value="ALL">Semua tanggal</option>
+    <option value="TODAY">Hari ini</option>
+    <option value="THIS_WEEK">Minggu ini</option>
+    <option value="THIS_MONTH">Bulan ini</option>
+    <option value="CUSTOM">Pilih rentang tanggal</option>
+  </select>
+  <div id="riwayatCustomDates" class="row g-2 mt-1" style="display:none;">
+    <div class="col-6"><label class="field-label" for="riwayatStartDate">Dari tanggal</label><input type="date" id="riwayatStartDate" class="form-control"></div>
+    <div class="col-6"><label class="field-label" for="riwayatEndDate">Sampai tanggal</label><input type="date" id="riwayatEndDate" class="form-control"></div>
+  </div>
+</div>
+</div>
+<div id="riwayatList">
+<div class="loading-box">
+Memuat riwayat...
+</div>
+</div>
+</section>
+<!-- ======================================================
+IMPORT EXCEL KRISNA ONLINE (HALAMAN DESKTOP)
+====================================================== -->
+<section id="pageImportExcel" class="page desktop-only-page">
+  <div class="page-title">Import Excel</div>
+  <div class="page-subtitle">Impor massal Krisna Online ke database PPM AKSES yang sudah ada</div>
+  <div class="card-box">
+    <div class="row g-3 mb-3">
+      <div class="col-12 col-xl-5"><label class="field-label" for="krisnaImportFile">File Excel sumber (.xlsx / .xls)</label><input type="file" id="krisnaImportFile" class="form-control" accept=".xlsx,.xls,.xlsm"><div class="text-muted mt-1" style="font-size:11px;">Kolom: nama, kode lapak, lapak, tenda, meja, produk jualan, dan catatan opsional. Produk jualan dipetakan ke JENIS_PRODUK pelanggan.</div></div>
+      <div class="col-12 col-md-4 col-xl-2"><label class="field-label" for="krisnaImportDate">Tanggal transaksi</label><input type="date" id="krisnaImportDate" class="form-control" value="2026-10-10" required></div>
+      <div class="col-6 col-md-4 col-xl-2"><label class="field-label">Kategori</label><div class="form-control d-flex align-items-center fw-bold" style="background:#f8fafc;">KRISNA</div></div>
+      <div class="col-6 col-md-4 col-xl-3"><label class="field-label">Pembayaran / Status</label><div class="form-control d-flex align-items-center fw-bold" style="background:#f8fafc;font-size:12px;">CASH · PENDING</div></div>
+    </div>
+    <div class="krisna-import-drop mb-3"><div class="d-flex flex-wrap align-items-center gap-3"><div class="stat-icon mb-0 flex-shrink-0"><i class="fa-solid fa-file-circle-check"></i></div><div class="flex-grow-1"><div class="fw-bold" id="krisnaImportFileName">Belum ada file dipilih</div><div class="text-muted" id="krisnaImportFileInfo" style="font-size:12px;">Pilih file Excel, lalu klik Baca & Validasi.</div></div><button type="button" id="btnKrisnaReadFile" class="btn-primary-custom flex-shrink-0">Baca & Validasi</button></div></div>
+    <div id="krisnaImportSummary" style="display:none;"></div>
+    <div id="krisnaImportMapping" style="display:none;" class="mt-3"></div>
+    <div id="krisnaImportPreview" style="display:none;" class="mt-3"></div>
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3 pt-3 border-top"><div class="text-muted me-auto" id="krisnaImportFooterNote" style="font-size:11px;">Data belum disimpan sampai impor dikonfirmasi.</div><button type="button" id="btnKrisnaResetImport" class="btn-secondary-custom px-3">Pilih File Lain / Reset</button><button type="button" id="btnKrisnaCommitImport" class="btn-primary-custom" disabled><i class="fa-solid fa-database me-2"></i>Simpan Transaksi Valid</button></div>
+  </div>
+</section>
+<!-- ======================================================
+TRACKING PELANGGAN (HALAMAN DESKTOP)
+====================================================== -->
+<section id="pageTracking" class="page desktop-only-page">
+  <div class="page-title">Tracking Pelanggan</div>
+  <div class="page-subtitle">Lihat kategori, lapak, item, dan riwayat pesanan pelanggan dari seluruh transaksi</div>
+  <div class="card-box">
+    <label class="field-label" for="trackingCustomerSearch">Cari pelanggan</label>
+    <div class="search-wrapper"><i class="fa-solid fa-search"></i><input type="text" id="trackingCustomerSearch" class="form-control" placeholder="Nama / ID / nomor HP..." autocomplete="off"></div>
+    <div id="trackingCustomerResults" class="mt-2"></div>
+  </div>
+  <div id="trackingCustomerSummary"></div>
+  <div id="trackingCustomerHistory"><div class="empty-box">Cari dan pilih pelanggan untuk melihat riwayat pesanan.</div></div>
+</section>
+<!-- ======================================================
+LAPORAN
+====================================================== -->
+<section
+id="pageLaporan"
+class="page"
+>
+<div class="page-title">
+Laporan
+</div>
+<div class="page-subtitle">
+Rekap berdasarkan periode
+</div>
+<div class="card-box">
+<div class="report-grid">
+<div>
+<div class="field-label">
+Dari
+</div>
+
+<input
+type="date"
+id="reportStart"
+class="form-control"
+>
+</div>
+<div>
+<div class="field-label">
+Sampai
+</div>
+<input
+type="date"
+id="reportEnd"
+class="form-control"
+>
+</div>
+</div>
+<div class="mt-3">
+<div class="field-label">
+Kategori
+</div>
+<select
+id="reportCategory"
+class="form-select"
+>
+<option value="ALL">
+Semua Kategori
+</option>
+<option value="BATARA">
+BATARA
+</option>
+<option value="KRISNA">
+KRISNA
+</option>
+<option value="BIMA">
+BIMA
+</option>
+</select>
+</div>
+<div class="mt-3">
+<div class="field-label">Barang</div>
+<select id="reportItemFilter" class="form-select">
+<option value="ALL">Semua Barang</option>
+<option value="TENDA">Tenda (termasuk promo)</option>
+<option value="MEJA">Meja</option>
+<option value="TENDA PROMO">Tenda Promo saja</option>
+</select>
+</div>
+<button
+type="button"
+id="btnLoadReport"
+class="btn-primary-custom w-100 mt-3"
+>
+<i class="fa-solid fa-chart-column me-2"></i>
+Tampilkan Laporan
+</button>
+<button
+type="button"
+id="btnDownloadReport"
+class="btn-secondary-custom w-100 mt-2"
+disabled
+>
+<i class="fa-solid fa-file-pdf me-2"></i>
+Download PDF
+</button>
+</div>
+<div
+id="reportResult"
+style="display:none;"
+>
+<div class="card-box">
+<div class="report-summary">
+<div class="report-summary-label">
+Total
+</div>
+<div
+id="reportTotal"
+class="report-summary-value"
+>
+Rp 0
+</div>
+</div>
+<div class="report-summary">
+
+<div class="report-summary-label">
+Jumlah Input
+</div>
+<div
+id="reportCount"
+class="report-summary-value"
+>
+0
+</div>
+<div class="report-summary">
+<div class="report-summary-label">Jumlah Barang</div>
+<div id="reportQty" class="report-summary-value">0</div>
+</div>
+</div>
+<div class="card-box">
+<div class="card-title">
+Detail
+</div>
+<div id="reportDetail"></div>
+</div>
+</div>
+</section>
+</div>
+<!-- ========================================================
+BOTTOM NAV
+========================================================= -->
+<nav id="bottomNav">
+<button
+type="button"
+class="nav-btn active"
+data-page="Dashboard"
+>
+<i class="fa-solid fa-house"></i>
+Dashboard
+</button>
+<button
+type="button"
+class="nav-btn"
+
+data-page="Kasir"
+>
+<i class="fa-solid fa-cash-register"></i>
+Kasir
+</button>
+<button
+type="button"
+class="nav-btn"
+data-page="Pelanggan"
+>
+<i class="fa-solid fa-users"></i>
+Pelanggan
+</button>
+<button
+type="button"
+class="nav-btn"
+data-page="Riwayat"
+>
+<i class="fa-solid fa-clock-rotate-left"></i>
+Riwayat
+</button>
+<button
+type="button"
+class="nav-btn"
+data-page="Laporan"
+>
+<i class="fa-solid fa-chart-column"></i>
+Laporan
+</button>
+</nav>
+</div>
+<!-- ============================================================
+CUSTOMER MODAL
+============================================================ -->
+<div
+class="modal fade"
+id="customerModal"
+tabindex="-1"
+>
+<div class="modal-dialog modal-dialog-centered">
+
+<div class="modal-content">
+<div class="modal-header">
+<h5 class="modal-title">
+Tambah Pelanggan
+</h5>
+<button
+type="button"
+class="btn-close"
+data-bs-dismiss="modal"
+></button>
+</div>
+<div class="modal-body">
+<div class="mb-3">
+<div class="field-label">
+Nama
+</div>
+<input
+type="text"
+id="newCustomerName"
+class="form-control"
+placeholder="Nama pelanggan"
+>
+</div>
+<div class="mb-3">
+<div class="field-label">
+No HP
+</div>
+<input
+type="tel"
+id="newCustomerPhone"
+class="form-control"
+placeholder="08xxxxxxxxxx"
+>
+</div>
+
+<div>
+<div class="field-label">
+Jenis Produk
+</div>
+<input
+type="text"
+id="newCustomerProduct"
+class="form-control"
+placeholder="Contoh: Pakaian"
+>
+</div>
+</div>
+<div class="modal-footer">
+<button
+type="button"
+class="btn-secondary-custom px-3"
+data-bs-dismiss="modal"
+>
+Batal
+</button>
+<button
+type="button"
+id="btnSaveCustomer"
+class="btn-primary-custom"
+>
+Simpan
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- ============================================================
+EDIT CUSTOMER MODAL
+============================================================ -->
+<div class="modal fade" id="editCustomerModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title">Edit Pelanggan / Non-Member</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
+      <div class="modal-body">
+        <div class="alert alert-info py-2" style="font-size:12px;">ID pelanggan tidak berubah. Perubahan nama akan digunakan untuk transaksi berikutnya; nama pada struk lama tetap dipertahankan sebagai riwayat.</div>
+        <div class="mb-3"><label class="field-label" for="editCustomerId">ID Pelanggan</label><input id="editCustomerId" class="form-control" readonly></div>
+        <div class="mb-3"><label class="field-label" for="editCustomerName">Nama</label><input id="editCustomerName" class="form-control" maxlength="100" required></div>
+        <div class="mb-3"><label class="field-label" for="editCustomerPhone">No. HP</label><input id="editCustomerPhone" type="tel" class="form-control" maxlength="25" placeholder="Boleh dikosongkan untuk non-member"></div>
+        <div><label class="field-label" for="editCustomerProduct">Jenis Produk / Kategori</label><select id="editCustomerProduct" class="form-select"><option value="">Belum ditentukan</option><option value="Kuliner">Kuliner</option><option value="Fashion">Fashion</option><option value="Aksesori">Aksesori</option><option value="Lainnya">Lainnya</option></select></div>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn-secondary-custom px-3" data-bs-dismiss="modal">Batal</button><button type="button" id="btnSaveEditCustomer" class="btn-primary-custom">Simpan Perubahan</button></div>
+    </div>
+  </div>
+</div>
+<!-- ============================================================
+EDIT TRANSACTION MODAL
+============================================================ -->
+<div
+class="modal fade"
+id="editModal"
+
+tabindex="-1"
+>
+<div class="modal-dialog modal-dialog-centered modal-lg">
+<div class="modal-content">
+<div class="modal-header">
+<h5 class="modal-title">
+Koreksi Penjualan
+</h5>
+<button
+type="button"
+class="btn-close"
+data-bs-dismiss="modal"
+></button>
+</div>
+<div class="modal-body">
+<div
+id="editCustomerInfo"
+class="selected-customer mb-3"
+></div>
+<div class="mb-3">
+<div class="field-label">
+Kategori
+</div>
+<select
+id="editTxCategory"
+class="form-select"
+>
+<option value="BATARA">BATARA</option>
+<option value="KRISNA">KRISNA</option>
+<option value="BIMA">BIMA</option>
+</select>
+</div>
+<div class="mb-3">
+<div class="field-label">
+Metode Pembayaran
+
+</div>
+<select
+id="editTxPayment"
+class="form-select"
+>
+<option value="CASH">CASH</option>
+<option value="QRIS">QRIS</option>
+</select>
+</div>
+<div class="card-box">
+<div class="card-title">
+Item
+</div>
+<div id="editItemsList"></div>
+<button
+type="button"
+id="btnAddEditItem"
+class="btn-secondary-custom w-100 mt-2"
+>
+<i class="fa-solid fa-plus me-2"></i>
+Tambah Item
+</button>
+</div>
+</div>
+<div class="modal-footer">
+<button
+type="button"
+class="btn-secondary-custom px-3"
+data-bs-dismiss="modal"
+>
+Batal
+</button>
+<button
+type="button"
+id="btnSaveEdit"
+class="btn-primary-custom"
+>
+Simpan Koreksi
+</button>
+
+</div>
+</div>
+</div>
+</div>
+<!-- ============================================================
+TOAST
+============================================================ -->
+<div id="toastContainer"></div>
+<!-- SheetJS untuk membaca file Excel langsung di browser -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<!-- Bootstrap JS -->
+<script
+src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js">
+</script>
+<?!= include_('Script'); ?>
+</body>
+</html>
